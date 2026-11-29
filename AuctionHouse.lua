@@ -762,6 +762,10 @@ local function Create()
     frame.previous = Button("Previous", 222, -510, 94, 26, function() Auction.Page(-1) end, "secondary", "paging")
     frame.next = Button("Next", 326, -510, 94, 26, function() Auction.Page(1) end, "secondary", "paging")
     frame.native = Button("Close auction house", 898, -558, 178, 34, function() Auction.Exit() end, "secondary", "utility")
+    frame.auctionatorScan = Button("Auctionator scan", 522, -558, 210, 34,
+        function() ns.AuctionatorScan.Start() end, "secondary", "utility")
+    frame.auctionatorStatus = Label("GameFontDisableSmall", 522, -598, 320)
+    frame.auctionatorStatus:SetWordWrap(false)
     -- Settings: a small gear key beside Close, reached by moving left from Close. The window
     -- takes the pad while it is open; the browser takes it back on its next tick after it closes.
     frame.settings = Button("", 854, -558, 36, 34, function()
@@ -932,6 +936,8 @@ Refresh = function()
         rows = ns.Inventory.Sellable()
         for _, r in ipairs(rows) do r.summary = "Select to set quantity, price, and duration. Review the deposit before posting." end
     elseif (tab == 3 and Data.mode == "owned") or (tab == 1 and Data.mode ~= "owned") then rows = Data.rows end
+    local scanBusy = ns.AuctionatorScan.IsBusy()
+    if scanBusy then rows = {} end
     if pendingPage and not Data.busy then page, pendingPage = pendingPage, nil end
     page = math.max(1, math.min(page, math.max(1, math.ceil(#rows / 7))))
     controls = {}
@@ -946,6 +952,7 @@ Refresh = function()
     if frame.filter:IsShown() then controls[#controls + 1] = frame.filter end
     if frame.refresh:IsShown() then controls[#controls + 1] = frame.refresh end
     frame.refresh.text:SetText(filterMode and "Apply search" or (tab == 1 and "Search" or "Refresh"))
+    frame.refresh.disabled, frame.search.disabled = scanBusy, scanBusy
     local active = ns.AuctionFilters.ActiveCount and ns.AuctionFilters.ActiveCount() or 0
     frame.filter.text:SetText(filterMode and "Back" or (active > 0 and ("Filter (" .. active .. ")") or "Filter"))
     frame.categoryTitle:SetText(browsing and "Categories" or (details and "Item listings" or (filterMode and "Search filters" or tabs[tab])))
@@ -1131,6 +1138,7 @@ Refresh = function()
     local status = (tab == 2 and (#rows .. " auctionable item types - select to sell")) or Data.message or "Ready"
     if InCombatLockdown() then status = "Combat: auction controls paused." end
     if filterMode and not InCombatLockdown() then status = "Choose filters, then Apply and search. Level 0 means any." end
+    if scanBusy and not InCombatLockdown() then status = ns.AuctionatorScan.Status() end
     frame.status:SetText(status)
     local path = filterMode and "Buy > Search filters" or (tab == 1 and ("Buy > " .. CategoryPath()) or tabs[tab])
     if details then path = path .. " > " .. (Data.itemName or "Listings") end
@@ -1226,6 +1234,15 @@ Refresh = function()
         controls[#controls + 1] = frame.previous
         controls[#controls + 1] = frame.next
     end
+    local scan = ns.AuctionatorScan
+    local scanAvailable = scan.Available()
+    local canScan, scanReason = scan.CanStart()
+    frame.auctionatorScan:SetShown(scanAvailable)
+    frame.auctionatorStatus:SetShown(scanAvailable)
+    frame.auctionatorScan.disabled = not canScan
+    frame.auctionatorScan.text:SetText(scanBusy and "Scanning..." or "Auctionator scan")
+    frame.auctionatorStatus:SetText(Escape(scanReason or scan.Status()))
+    if scanAvailable then controls[#controls + 1] = frame.auctionatorScan end
     controls[#controls + 1] = frame.settings
     controls[#controls + 1] = frame.native
     frame.page:SetText(("Page %d / %d%s"):format(page, math.max(1, math.ceil(#rows / 7)),
@@ -1241,6 +1258,7 @@ Refresh = function()
     Select(focus)
 end
 Activate = function(item)
+    if ns.AuctionatorScan.IsBusy() then return end
     if filterMode then return -- the filter page uses its own controls
     elseif tab == 2 then
         Auction.HidePreview()
@@ -1267,7 +1285,7 @@ SwitchTab = function(index)
     Refresh()
 end
 SearchInput = function()
-    if InCombatLockdown() or Data.busy then return end
+    if InCombatLockdown() or Data.busy or ns.AuctionatorScan.IsBusy() then return end
     local buffer = ns.Input.NewBuffer("Auction search", Data.query, function(text)
         filterMode = false
         if Data.Search(text) then tab, page, focus = 1, 1, firstResult end
@@ -1380,6 +1398,7 @@ function Auction.OnVisit()
     end
 end
 Data.changed = Refresh
+ns.AuctionatorScan.changed = Refresh
 -- Snapshot for blocked-action records.
 ns.blockedContext.auction = function()
     local t = ns.AuctionTransactions and ns.AuctionTransactions.current

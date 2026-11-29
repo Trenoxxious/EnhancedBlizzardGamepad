@@ -29,6 +29,9 @@ function Data.Detect()
 end
 function Data.Ready()
     if not Data.active or InCombatLockdown() then Data.message = "Visit an auctioneer outside combat." Changed() return false end
+    if ns.AuctionatorScan and ns.AuctionatorScan.IsBusy() then
+        Data.message = "Wait for Auctionator's scan to finish." Changed() return false
+    end
     if Data.busy then return false end
     if Data.backend == "legacy" and CanSendAuctionQuery and not CanSendAuctionQuery("list") then
         Data.message = "Auction house is busy. Try again shortly." Changed() return false

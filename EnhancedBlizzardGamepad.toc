@@ -4,6 +4,7 @@
 ## Author: Noxxious
 ## Version: 0.24.0
 ## SavedVariables: EnhancedBlizzardGamepadDB
+## OptionalDeps: Auctionator
 ## IconTexture: 4254892
 
 Core.lua
@@ -16,6 +17,7 @@ FocusTracker.lua
 Keyboard.lua
 AuctionFilters.lua
 AuctionData.lua
+AuctionatorScan.lua
 AuctionStyle.lua
 AuctionTransactions.lua
 AuctionTradeUI.lua

@@ -22,7 +22,7 @@ product folder Forever uses on your install), then `/reload`.
 | L2 (LT) | Shift. Press twice quickly for caps lock |
 | R2 (RT) or Options (Menu) | Send / submit (R2 sends on release; hold R2 + D-pad left/right to switch chat tabs) |
 | L1 / R1 (LB / RB) | Move text caret |
-| L3 (LS click) | Toggle symbols page (the ?123 / ABC / Àé keys switch pages too; selection stays on the key pressed, and every typing page is the same size) |
+| L3 (LS click) | Toggle symbols page (the ?123 / ABC / Ã€Ã© keys switch pages too; selection stays on the key pressed, and every typing page is the same size) |
 | R3 (RS click) | Delete previous word |
 | Share (View) | Cycle chat channel: Say, Instance, Party, Raid, Guild, Yell, Whisper (only those available) |
 | Circle (B) or Touchpad | Close keyboard and hand control back to the window behind it (text kept, except chat) |
@@ -130,6 +130,16 @@ is faded to alpha 0 (it must stay open to keep the auction session) and restored
 system buttons (Menu, View, Social, System) so none can act on the faded window; Blizzard's
 navigation pointer is faded with it. Entering combat closes the browser, because pad input cannot
 be withheld from the game in combat.
+
+With Auctionator installed, the bottom row includes **Auctionator scan**. Click it, or move
+left from the settings gear and press A/Cross. It uses Auctionator's selected full/summary scan
+mode and price database. Progress and completion/failure appear in EBG; Auctionator's cooldown
+appears below the button when another scan cannot start yet. The auctioneer window stays open.
+EBG pauses searches, pagination requests, and transactions while scanning, including scans
+started by Auctionator's autoscan. Search again afterward for fresh listings. The button is
+hidden when compatible Auctionator scan controllers are unavailable. No Auctionator files or
+settings are changed.
+
 The browser retains the metal frame and native glyphs, with auction-specific styling:
 red native primary buttons, an inset search field, bottom view tabs, compact category rows,
 and a striped results table. Categories, results, and item previews have separate backgrounds.
@@ -411,6 +421,10 @@ so those clients fall back to QWERTY.
   Confirm no blocked actions or stale queries. Native queries should invalidate EBG's old results.
 - Enter/leave combat and close either window during combat; test held-button release, keyboard
   submit/cancel, and mouse/controller switching. Verify the arrow restores its original anchor.
+- With Auctionator enabled, start a scan using both mouse and gamepad. Check progress,
+  cooldown, and completion; verify searches wait until completion and work again afterward.
+  Repeat with Auctionator's summary scan setting and autoscan, then close the auctioneer
+  during a scan. With Auctionator disabled, confirm the scan control is absent.
 - Repeat with EBG alone, then the normal addon set. A clean blocked-action list alone does not
   establish absence of taint; live secure-execution behavior cannot be modeled by unit tests.
 
@@ -424,6 +438,10 @@ Transaction checks cover explicit confirmation, live quotes, price changes, expi
 funds, inventory identity, deposits, posting warnings, multisell, cancellation, server errors,
 duplicate submission, external transaction interference, and synchronous input handoff.
 These checks do not render WoW or certify taint-free operation.
+
+Auctionator integration checks use an isolated mock host for optional-addon detection, load
+order, mouse/controller activation, scan mode selection, cooldown, progress, shared-query
+isolation, transactions, autoscan, errors, and leaving the auctioneer.
 
 API reference: [Forever auction category data](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_AuctionHouseUI/Camelot/Blizzard_AuctionData.lua),
 [Forever search bar](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSearchBar.lua).

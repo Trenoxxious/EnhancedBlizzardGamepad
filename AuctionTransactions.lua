@@ -22,6 +22,7 @@ local function Available()
     return Data.active and Data.backend == "modern" and not InCombatLockdown() and ns.IsGamepadActive()
 end
 local function Ready()
+    if ns.AuctionatorScan and ns.AuctionatorScan.IsBusy() then return Error("Wait for Auctionator's scan to finish.") end
     if not Available() then return Error("Visit an auctioneer with gamepad enabled, outside combat.") end
     if C_AuctionHouse.IsThrottledMessageSystemReady and not C_AuctionHouse.IsThrottledMessageSystemReady() then
         return Error("Auction house is busy. Try again shortly.")
@@ -73,6 +74,7 @@ function Trade.Close(force)
 end
 function Trade.Open(kind, row)
     if Trade.current or not row then return false end
+    if ns.AuctionatorScan and ns.AuctionatorScan.IsBusy() then ns.Print("Wait for Auctionator's scan to finish.") return false end
     if not Available() then ns.Print("Trading requires Forever's modern auction APIs, outside combat. Use the native window on legacy clients.") return false end
     if Data.busy then return false end
     local t = { kind = kind, row = Copy(row), phase = "edit", quantity = 1, duration = 1, buyout = 0, bid = 0 }
