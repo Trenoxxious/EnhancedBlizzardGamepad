@@ -131,14 +131,18 @@ function SecureActionButton_OnClick(self, button, down)
     local unit = self:GetAttribute("*unit-" .. button) or self:GetAttribute("unit")
     local action = self:GetAttribute("*type-" .. button) or self:GetAttribute("*type1")
     if action == "target" and down == (self:GetAttribute("useOnKeyDown") ~= false) and UnitExists(unit) then
-        -- Safety invariant for the native-button bridge, not a full taint VM:
-        -- both values consumed by the action lookup must be armed securely.
-        if button == "EBGHeal" then
-            assert(self.restrictedWrites["*type-EBGHeal"] and self.restrictedWrites["*unit-EBGHeal"],
-                "native targeting action and unit must be set by the restricted wrapper")
-        end
+        assert(self.inheritedSecureAction, "targeting must enter an inherited SecureActionButtonTemplate handler")
         targets[#targets + 1] = unit target = unit
     end
+end
+local createFrame = CreateFrame
+function CreateFrame(kind, name, parent, template)
+    local frame = createFrame(kind, name, parent, template)
+    if template and template:find("SecureActionButtonTemplate", 1, true) then
+        frame.inheritedSecureAction = true
+        frame:SetScript("OnClick", SecureActionButton_OnClick)
+    end
+    return frame
 end
 function Frame:Click(button, down)
     button = button or "LeftButton"
@@ -147,18 +151,55 @@ function Frame:Click(button, down)
     if self.scripts.OnClick then self.scripts.OnClick(self, button, down) end
     if self.scripts.PostClick then self.scripts.PostClick(self, button, down) end
 end
-local bindings, overrides, cvars = {}, {}, {}
+local bindings, overrides, overrideOwners, cvars = {}, {}, {}, {}
 function GetCVar(key) return cvars[key] or "NONE" end
 function GetBindingAction(key) return overrides[key] or bindings[key] or "" end
 function ClearOverrideBindings(owner)
     guard()
-    for key, value in pairs(overrides) do if value:find("CLICK " .. owner:GetName() .. ":", 1, true) == 1 then overrides[key] = nil end end
+    for key in pairs(overrides) do
+        if overrideOwners[key] == owner then overrides[key], overrideOwners[key] = nil, nil end
+    end
 end
 function SetOverrideBindingClick(owner, priority, key, name, button)
-    guard() check(priority == (button == "Direct"), "only explicit dedicated keys override native core bindings")
+    guard()
+    if not restricted then check(priority == (button == "Direct"), "only explicit dedicated keys override native core bindings") end
     overrides[key] = "CLICK " .. name .. ":" .. button
+    overrideOwners[key] = owner
 end
-local buttonIndices = { PADLSHOULDER = 0, PADRSHOULDER = 1, PADLTRIGGER = 2, PADRTRIGGER = 3 }
+function Frame:ClearBindings() assert(restricted) ClearOverrideBindings(self) end
+function Frame:SetBindingClick(...) assert(restricted) SetOverrideBindingClick(self, ...) end
+local buttonIndices = { PADLSHOULDER = 0, PADRSHOULDER = 1, PADLTRIGGER = 2, PADRTRIGGER = 3,
+    PADDLEFT = 4, PADDUP = 5, PADDRIGHT = 6, PADDDOWN = 7 }
+local padKeys = { "PADDLEFT", "PADDUP", "PADDRIGHT", "PADDDOWN" }
+-- Resolve the binding again for each physical edge, then use the native
+-- owner's down/up bookkeeping only when Blizzard's action command receives it.
+local owners = {}
+local function padAction(button, down, prefix)
+    local i = button.padIndex
+    local key = padKeys[i]
+    if down and not state.buttons[buttonIndices[key] + 1] then
+        local bar = button:GetParent():GetParent()
+        for _, candidate in pairs(GamepadMainActionBarFrame.PageUnit.actionBars) do candidate.level = candidate == bar and 5 or 4 end
+        state.buttons[1], state.buttons[2] = false, false
+        state.buttons[3] = bar:GetName() == "L2" or bar:GetName() == "Both"
+        state.buttons[4] = bar:GetName() == "R2" or bar:GetName() == "Both"
+        driveLayout(ns.Healer.controller)
+    end
+    state.buttons[buttonIndices[key] + 1] = down
+    local binding = overrides[(prefix or "") .. key]
+    if binding then
+        local name, click = binding:match("^CLICK ([^:]+):(.+)$")
+        assert(name and _G[name], "hardware binding must resolve to a real named button")
+        _G[name]:Click(click, down)
+    elseif down then
+        if owners[i] then owners[i]:Click("LeftButton", false) end
+        owners[i] = button
+        button:Click("LeftButton", true)
+    elseif owners[i] then
+        owners[i]:Click("LeftButton", false)
+        owners[i] = nil
+    end
+end
 C_GamePad = { ButtonBindingToIndex = function(key) return buttonIndices[key] end }
 local gameplay = true
 GamepadSharedUtility = { InputBindingManager = { IsOnlyCoreBindingSetActive = function() return gameplay end } }
@@ -169,13 +210,15 @@ local function makeBar(name)
     bar.LeftButtonFrame = bar:CreateTexture()
     for i = 1, 4 do
         local button = CreateFrame("Button", name .. i, bar.Left)
+        button.padIndex = i
         button.centerX = i == 1 and 244 or i == 3 and 356 or 300
         button.centerY = i == 2 and 139 or i == 4 and 61 or 100
         button:SetAttribute("type", "action")
         button:SetAttribute("action", i)
         button:SetAttribute("useOnKeyDown", true)
         button:SetScript("OnClick", function(_, _, down) actions[#actions + 1] = { name, i, down } end)
-        button:SetScript("PostClick", function() posts = posts + 1 end)
+        button.originalPostClick = function() posts = posts + 1 end
+        button:SetScript("PostClick", button.originalPostClick)
         bar.Left["ActionButton" .. i] = button
     end
     return bar
@@ -284,20 +327,24 @@ state.buttons[1] = false
 local expected = { "party4", "party1", "party2", "party3" }
 for i, unit in ipairs(expected) do
     local button = bars.topBar.Left["ActionButton" .. i]
-    button:Click("LeftButton", true)
-    button:Click("LeftButton", false)
+    local count = #targets
+    padAction(button, true)
+    check(#targets == count + 1 and overrides[padKeys[i]], "first isolated hardware press targets immediately")
+    padAction(button, false)
     check(targets[#targets] == unit, "native D-pad direction targets " .. unit)
+    check(overrides[padKeys[i]] and button:GetScript("PostClick") == button.originalPostClick,
+        "release retains the next press binding and native PostClick remains untouched")
     check(button:GetAttribute("type") == "action" and button:GetAttribute("action") == i, "native action attributes preserved")
 end
-check(#actions == 0 and #targets == 4 and posts == 8, "healing suppresses actions, targets once, and preserves native PostClick")
+check(#actions == 0 and #targets == 4 and posts == 0, "healing hardware clicks bypass native action scripts entirely")
 for _, bar in ipairs({ bars.leftBar, bars.rightBar, bars.bottomBar }) do
-    bar.Left.ActionButton1:Click("LeftButton", true)
-    bar.Left.ActionButton1:Click("LeftButton", false)
+    padAction(bar.Left.ActionButton1, true)
+    padAction(bar.Left.ActionButton1, false)
 end
 check(#actions == 6 and #targets == 4, "trigger bars preserve both action edges")
 units.party4 = nil
-bars.topBar.Left.ActionButton1:Click("LeftButton", true)
-bars.topBar.Left.ActionButton1:Click("LeftButton", false)
+padAction(bars.topBar.Left.ActionButton1, true)
+padAction(bars.topBar.Left.ActionButton1, false)
 check(#targets == 4 and #actions == 6, "empty slot neither retargets nor casts hidden action")
 H:UpdateUnits()
 check(H.cards[1].nameText:GetText() == "" and H.cards[1].detail:GetText() == "" and H.cards[1].health.value == 0, "departed party member clears visual")
@@ -307,19 +354,18 @@ units.party3.dead = true
 H:UpdateUnits()
 check(H.cards[2].health.value == 12 and H.cards[2].health.maximum == 100, "health updates without percentages")
 check(H.cards[3].detail:GetText() == "Offline" and H.cards[4].detail:GetText() == "Dead", "connection and death displayed")
-H.cards[5]:SetScript("OnClick", SecureActionButton_OnClick)
 H.cards[5]:Click("LeftButton", false)
 check(target == "player", "center supports mouse self-target")
 local up = bars.topBar.Left.ActionButton2
-up:Click("LeftButton", true)
+padAction(up, true)
 local targetCount = #targets
 toggleMode(true, false)
-up:Click("LeftButton", false)
+padAction(up, false)
 check(#actions == 6 and #targets == targetCount, "healing press still owns release after disabling")
 check(not H.overlay:IsShown() and bars.topBar.Left:GetAlpha() == 0.8, "disable restores original alpha")
-up:Click("LeftButton", true)
+padAction(up, true)
 toggleMode(true, false)
-up:Click("LeftButton", false)
+padAction(up, false)
 check(#actions == 8 and actions[7][3] == true and actions[8][3] == false, "native press still gets release after enabling")
 controller:Click("LeftButton", true)
 local mode = controller:GetAttribute("healing")
@@ -477,8 +523,8 @@ H:SetMode(true)
 now = now + 1
 H:Refresh()
 local function direction(index)
-    bars.topBar.Left["ActionButton" .. index]:Click("LeftButton", true)
-    bars.topBar.Left["ActionButton" .. index]:Click("LeftButton", false)
+    padAction(bars.topBar.Left["ActionButton" .. index], true)
+    padAction(bars.topBar.Left["ActionButton" .. index], false)
 end
 direction(2)
 check(target == "party1", "first up press selects the ally")
@@ -498,11 +544,12 @@ check(target == "party1", "next accepted same direction returns to ally")
 direction(3)
 check(target == "party2", "different direction is not blocked by previous direction's buffer")
 combat = true
-up:Click("LeftButton", true)
+padAction(up, true)
 beforeSpam = #targets
-up:Click("LeftButton", true)
+padAction(up, true)
 check(target == "party1" and #targets == beforeSpam, "held D-pad repeats cannot toggle target during combat")
-up:Click("LeftButton", false)
+padAction(up, false)
+check(target == "party1" and #targets == beforeSpam, "combat release does not target a second time")
 direction(2)
 check(target == "player", "released and repressed direction retargets self in combat")
 direction(2)
@@ -599,6 +646,22 @@ kb:Move(1, 0)
 check(kb:OnGear(), "header navigation still reaches Settings")
 kb:Move(-1, 0)
 check(kb:OnHealer(), "header navigation returns to Healing Support")
+local chat = CreateFrame("EditBox", "ChatFrame1EditBox", UIParent)
+chat:SetText("Unsent draft")
+chat:SetAlpha(0)
+chat.focused = true
+function chat:HasFocus() return self.focused end
+local oldFocus, oldDeactivate, oldSend = GetCurrentKeyBoardFocus, ChatEdit_DeactivateChat, ChatEdit_SendText
+GetCurrentKeyBoardFocus = function() if chat.focused then return chat end return oldFocus() end
+local chatClosed = 0
+ChatEdit_DeactivateChat = function(box)
+    check(box == chat and kb.frame:IsShown(), "healer closes the chat field before dismissing the keyboard")
+    chatClosed = chatClosed + 1
+    box.focused = false
+    box:Hide()
+end
+ChatEdit_SendText = function() error("healer toggle must never submit a chat draft") end
+kb.target = chat
 kb.frame:Show()
 kb.padButton = "PAD1"
 kb:RunAction("select")
@@ -607,6 +670,10 @@ check(not controller:GetAttribute("healing") and kb.healerOnRelease == "PAD1", "
 kb.frame:GetScript("OnGamePadButtonUp")(kb.frame, "PAD1")
 check(controller:GetAttribute("healing") and H.sessionR3 and H.toggleKey == "PADRSTICK"
     and not kb.frame:IsShown(), "keyboard button enables healing and closes after accepting selection")
+check(chatClosed == 1 and not chat:IsShown() and not chat:HasFocus() and ns.dismissedBox ~= chat,
+    "healer selection does not reveal the faded native chat edit box")
+check(chat:GetText() == "Unsent draft", "healer selection neither submits nor edits the draft")
+GetCurrentKeyBoardFocus, ChatEdit_DeactivateChat, ChatEdit_SendText = oldFocus, oldDeactivate, oldSend
 check(ns.db.healerToggleKey == nil and overrides.PADRSTICK == "CLICK EBGHealerToggle:Direct",
     "keyboard reserves R3 without saving a permanent preference")
 H:UpdateNotice()
@@ -624,7 +691,8 @@ check(not controller:GetAttribute("healing") and H.boundKey == "PADRSTICK", "tur
 controller:Click("Direct", true)
 controller:Click("Direct", false)
 H:UpdateNotice()
-check(controller:GetAttribute("healing") and H.notice:IsShown(), "R3 can re-enable healing and show the hint again")
+check(controller:GetAttribute("healing") and not H.notice:IsShown() and not H.pendingHint,
+    "R3 re-enables healing without repeating the expired session hint")
 combat = true
 mode = controller:GetAttribute("healing")
 local ok = H:ToggleFromKeyboard()
@@ -642,13 +710,94 @@ check(not overrides.PADRSTICK, "refresh cannot re-arm the ended session")
 kb:ToggleHealer()
 check(controller:GetAttribute("healing") and H.sessionR3 and H.boundKey == "PADRSTICK",
     "keyboard can start a fresh healing session")
+H:UpdateNotice()
+check(H.notice:IsShown(), "a new keyboard-started session gets its own hint")
+controller:Click("Direct", true)
+controller:Click("Direct", false)
+controller:Click("Direct", true)
+controller:Click("Direct", false)
+H:UpdateNotice()
+check(not H.notice:IsShown() and not H.pendingHint,
+    "R3 does not restart a hint even when toggled before its ten seconds expire")
 controller:Click("Direct", true)
 controller:Click("Direct", false)
 kb:PaintGear()
-check(not controller:GetAttribute("healing") and kb.frame.heal.hilite:IsShown()
+check(not controller:GetAttribute("healing") and kb.frame.heal.icon.vertexColor[2] > kb.frame.heal.icon.vertexColor[1]
     and kb.frame.heal.tag.text:GetText():find("Restore R3 Ping"),
     "keyboard indicates that R3 is reserved even while healing is off")
 kb:ToggleHealer()
 check(not controller:GetAttribute("healing") and not H.sessionR3 and GetBindingAction("PADRSTICK") == "TOGGLEPINGSYSTEM",
     "keyboard ends an R3-paused session instead of re-enabling healing")
+
+-- Regression: no first-press priming or binding handoff on release. Resolve
+-- the hardware binding before every isolated tap, without a focus refresh.
+state.buttons = {}
+bars.topBar.level = 5
+gameplay = true
+target = "player"
+H:SetMode(true)
+for tap = 1, 10 do
+    now = now + 0.3
+    H:Refresh()
+    local binding = overrides.PADDUP
+    check(binding == "CLICK EBGHealerTarget2:LeftButton", "isolated tap already has a secure hardware binding")
+    local count = #targets
+    state.buttons[buttonIndices.PADDUP + 1] = true
+    EBGHealerTarget2:Click("LeftButton", true)
+    check(#targets == count + 1 and target == (tap % 2 == 1 and "party1" or "player"),
+        "every isolated press targets once without spamming")
+    state.buttons[buttonIndices.PADDUP + 1] = false
+    EBGHealerTarget2:Click("LeftButton", false)
+    check(#targets == count + 1 and overrides.PADDUP == binding, "release preserves binding for the next isolated tap")
+end
+gameplay = false
+H:Refresh()
+for _, key in ipairs(padKeys) do check(not overrides[key], "UI navigation releases healing direction " .. key) end
+gameplay = true
+H:Refresh()
+now = now + 0.3
+H:Refresh()
+padAction(up, true)
+local count = #targets
+state.buttons[3] = true
+bars.topBar.level, bars.leftBar.level = 4, 5
+driveLayout(controller)
+check(overrides["SHIFT-PADDUP"] == "CLICK EBGHealerTarget2:LeftButton", "held direction retains its modified release")
+padAction(up, false, "SHIFT-")
+check(#targets == count and not overrides.PADDUP and not overrides["SHIFT-PADDUP"],
+    "modified release neither targets twice nor leaves a healing override on the trigger bar")
+H:SetMode(false)
+for key, owner in pairs(overrideOwners) do
+    check(not owner.inheritedSecureAction, "disabled healing leaves no direction override: " .. key)
+end
+
+-- R3 in the keyboard controls the whole session from any selected key, and
+-- waits for release so its input cannot also reach the gameplay R3 binding.
+state.buttons = {}
+bars.topBar.level, bars.leftBar.level = 5, 4
+kb.page = "letters"
+kb:Build()
+kb:SelectKey(1, 1)
+kb.frame:Show()
+H:Refresh()
+local deleteWord = kb.DeleteWord
+kb.DeleteWord = function() error("keyboard R3 must not delete a word") end
+check(kb.frame.heal.hotkey:IsShown() or kb.frame.heal.hotkeyText:IsShown()
+    or (kb.frame.heal.hotkeyNative and kb.frame.heal.hotkeyNative:IsShown()), "healer button displays its R3 shortcut")
+check(kb.frame.heal.icon.vertexColor[1] > kb.frame.heal.icon.vertexColor[2], "disabled healer icon is red")
+kb.frame:GetScript("OnGamePadButtonDown")(kb.frame, "PADRSTICK")
+check(not controller:GetAttribute("healing") and kb.healerOnRelease == "PADRSTICK" and not kb.frame.propagate,
+    "keyboard consumes R3 and waits for release without changing text")
+kb.frame:GetScript("OnGamePadButtonUp")(kb.frame, "PADRSTICK")
+check(controller:GetAttribute("healing") and H.sessionR3 and not kb.frame:IsShown(), "keyboard R3 enables the healer session")
+check(kb.frame.heal.icon.vertexColor[2] > kb.frame.heal.icon.vertexColor[1], "enabled healer icon is green")
+kb.frame:Show()
+H:Refresh()
+kb.frame:GetScript("OnGamePadButtonDown")(kb.frame, "PADRSTICK")
+kb.frame:GetScript("OnGamePadButtonDown")(kb.frame, "PADRSTICK")
+check(H.sessionR3, "holding keyboard R3 does not repeatedly toggle the session")
+kb.frame:GetScript("OnGamePadButtonUp")(kb.frame, "PADRSTICK")
+check(not H.sessionR3 and not controller:GetAttribute("healing") and GetBindingAction("PADRSTICK") == "TOGGLEPINGSYSTEM",
+    "keyboard R3 disables the session once and restores Ping")
+kb.DeleteWord = deleteWord
 print("Healing Support: " .. checks .. " checks passed")

@@ -6,10 +6,10 @@ _G["BINDING_NAME_CLICK EBGHealerToggle:Direct"] = "Toggle Healing Support"
 -- Native button order is Left, Up, Right, Down. Never wrap the trigger bars,
 -- replace their bindings, or call the native input manager's mutating methods.
 local slots = {
-    { unit = "party4", label = "Left", index = 1 },
-    { unit = "party1", label = "Up", index = 2 },
-    { unit = "party2", label = "Right", index = 3 },
-    { unit = "party3", label = "Down", index = 4 },
+    { unit = "party4", label = "Left", index = 1, key = "PADDLEFT" },
+    { unit = "party1", label = "Up", index = 2, key = "PADDUP" },
+    { unit = "party2", label = "Right", index = 3, key = "PADDRIGHT" },
+    { unit = "party3", label = "Down", index = 4, key = "PADDDOWN" },
 }
 local CARD_SIZE, CARD_GAP = 40, 2
 local pitch = CARD_SIZE + CARD_GAP
@@ -36,6 +36,24 @@ local updateLayout = [[
         overlay:SetScale(scale)
         self:SetAttribute("display-scale", scale)
     end
+    local ready = focused and self:GetAttribute("enabled") and self:GetAttribute("healing")
+        and self:GetAttribute("gameplay") and self:GetFrameRef("top-bar"):IsVisible()
+        and self:GetFrameRef("bar"):IsVisible() or false
+    self:SetAttribute("targeting-ready", ready)
+    for i = 1, 4 do
+        local target = self:GetFrameRef("target-" .. i)
+        if target and not target:GetAttribute("held") then
+            -- Don't intercept the release of a native action already held
+            -- when healing mode or focus changes.
+            local pressed = state and state.buttons and state.buttons[target:GetAttribute("pad-index")]
+            local bind = ready and (target:GetAttribute("bound") or not pressed) or false
+            if bind ~= (target:GetAttribute("bound") or false) then
+                target:ClearBindings()
+                if bind then target:SetBindingClick(true, target:GetAttribute("pad-key"), target:GetName(), "LeftButton") end
+                target:SetAttribute("bound", bind)
+            end
+        end
+    end
 ]]
 
 local applyMode = [[
@@ -53,6 +71,7 @@ local applyMode = [[
     end
     self:SetAttribute("visual-active", active)
     self:SetAttribute("selected-unit", nil)
+    self:RunAttribute("update-layout")
     self:CallMethod("ModeChanged", active)
 ]]
 
@@ -81,34 +100,42 @@ local toggle = [[
     self:RunAttribute("apply-mode")
 ]]
 
--- Keep down/up owned by the same action even if the mode or trigger changes
--- while a D-pad button is held. Suppress the native handler BEFORE its flyout,
--- item, spell, or macro dispatch, rather than changing native action attributes.
+-- Keep an already-started native action's release with that action. The wrapper
+-- only suppresses hidden unmodified abilities during binding transitions; it
+-- never performs targeting or replaces Blizzard's PostClick handler.
 local beforeAction = [[
     local key = "ebg-heal-held-" .. button
-    if down then
-        local held = self:GetAttribute(key) ~= nil
-        self:SetAttribute("ebg-heal-repeat-" .. button, held)
-        if not held then
-            local active = control:GetAttribute("enabled") and control:GetAttribute("healing")
-            self:SetAttribute(key, active and true or false)
-        end
+    local held = self:GetAttribute(key)
+    if not down then
+        self:SetAttribute(key, nil)
+        if held then return false end
+        return
+    end
+    if held == nil then
+        self:SetAttribute(key, control:GetAttribute("enabled") and control:GetAttribute("healing") and true or false)
     end
     if self:GetAttribute(key) then return false end
 ]]
 
--- PostClick is a separate engine script, so it still runs when the wrapped
--- OnClick is suppressed. Its secure action handler uses an isolated suffix;
--- native action/type/unit attributes and original PostClick behavior survive.
+-- Hardware CLICK bindings enter this inherited SecureActionButtonTemplate
+-- handler on the initial press. Never install a binding halfway through a tap.
 local beforeTarget = [[
-    local key = "ebg-heal-held-" .. button
-    local healing = self:GetAttribute(key)
     if not down then
-        self:SetAttribute(key, nil)
-        self:SetAttribute("ebg-heal-repeat-" .. button, nil)
+        self:SetAttribute("held", nil)
+        self:ClearBindings()
+        self:SetAttribute("bound", nil)
+        control:RunAttribute("update-layout")
         return false
     end
-    if not healing or self:GetAttribute("ebg-heal-repeat-" .. button) then return false end
+    if self:GetAttribute("held") then return false end
+    self:SetAttribute("held", true)
+    -- Retain release ownership if a modifier or healing mode changes mid-press.
+    for i = 1, 8 do
+        self:SetBindingClick(true, control:GetAttribute("key-prefix-" .. i) .. self:GetAttribute("pad-key"),
+            self:GetName(), "LeftButton")
+    end
+    control:RunAttribute("update-layout")
+    if not control:GetAttribute("targeting-ready") then return false end
     local ally = self:GetAttribute("ebg-heal-unit")
     if not ally or not UnitExists(ally) then return false end
     -- The restricted environment has no clock. Outside combat an ordinary
@@ -116,15 +143,10 @@ local beforeTarget = [[
     if not PlayerInCombat() and control:GetAttribute("debounce-" .. ally) then return false end
     local unit = ally
     if control:GetAttribute("selected-unit") == ally then unit = "player" end
-    -- Write the action discriminator in restricted execution as well as the
-    -- unit. An addon-written type on a native button can taint the secure
-    -- action lookup even when the unit was assigned by this wrapper.
-    self:SetAttribute("*type-EBGHeal", "target")
-    self:SetAttribute("*unit-EBGHeal", unit)
+    self:SetAttribute("unit", unit)
     control:SetAttribute("selected-unit", unit)
     control:SetAttribute("debounce-" .. ally, true)
     control:CallMethod("NoteSelection", ally)
-    return "EBGHeal"
 ]]
 
 local function CreateCard(parent, unit, label, preview)
@@ -273,6 +295,9 @@ function H:Initialize()
     controller:SetAttribute("right-trigger", right + 1)
     controller:SetAttribute("left-shoulder", leftShoulder + 1)
     controller:SetAttribute("right-shoulder", rightShoulder + 1)
+    for i, prefix in ipairs({ "", "SHIFT-", "CTRL-", "ALT-", "CTRL-SHIFT-", "ALT-SHIFT-", "ALT-CTRL-", "ALT-CTRL-SHIFT-" }) do
+        controller:SetAttribute("key-prefix-" .. i, prefix)
+    end
     controller:SetAttribute("original-alpha", group:GetAlpha())
     controller:SetAttribute("apply-mode", applyMode)
     controller:SetAttribute("_onclick", toggle)
@@ -283,7 +308,8 @@ function H:Initialize()
         self:SetAttribute("state-layout", nil)
     ]])
     controller.ModeChanged = function(_, active)
-        H.pendingHint = active and H.sessionR3 or false
+        -- Only ToggleFromKeyboard starts a new session and arms its hint.
+        -- R3 changes the D-pad layer within that session without repeating it.
         if not active and H.notice then H.notice:Hide() end
     end
     controller.NoteSelection = function(_, ally)
@@ -307,18 +333,28 @@ function H:Initialize()
     overlay:EnableMouse(false)
     overlay:Hide()
     controller:SetFrameRef("overlay", overlay)
-    local cards = {}
+    local cards, targetButtons = {}, {}
     for i, slot in ipairs(slots) do
         local native = group["ActionButton" .. slot.index]
         local card = CreateCard(overlay, slot.unit, slot.label)
         cards[#cards + 1] = card
         card:SetPoint("CENTER", overlay, "CENTER", offsets[i][1], offsets[i][2])
-        native:SetAttribute("ebg-heal-unit", slot.unit)
+        -- Keep these shown independently of the overlay so a mode change
+        -- cannot discard the release of an already-owned physical press.
+        local target = CreateFrame("Button", "EBGHealerTarget" .. i, UIParent,
+            "SecureActionButtonTemplate,SecureHandlerBaseTemplate")
+        target:SetSize(1, 1)
+        target:EnableMouse(false)
+        target:RegisterForClicks("AnyDown", "AnyUp")
+        target:SetAttribute("*type1", "target")
+        target:SetAttribute("useOnKeyDown", true)
+        target:SetAttribute("ebg-heal-unit", slot.unit)
+        target:SetAttribute("pad-key", slot.key)
+        target:SetAttribute("pad-index", C_GamePad.ButtonBindingToIndex(slot.key) + 1)
+        controller:SetFrameRef("target-" .. i, target)
+        targetButtons[i] = target
+        SecureHandlerWrapScript(target, "OnClick", controller, beforeTarget)
         SecureHandlerWrapScript(native, "OnClick", controller, beforeAction)
-        local originalPostClick = native:GetScript("PostClick")
-        native:SetScript("PostClick", SecureActionButton_OnClick)
-        SecureHandlerWrapScript(native, "PostClick", controller, beforeTarget)
-        if originalPostClick then native:HookScript("PostClick", originalPostClick) end
     end
     local center = CreateCard(overlay, "player", "You")
     cards[#cards + 1] = center
@@ -335,8 +371,14 @@ function H:Initialize()
     -- must never leave a usable toggle that hides the native D-pad on its own.
     self.controller, self.bar, self.group = controller, bar, group
     self.overlay, self.cards = overlay, cards
+    self.targetButtons = targetButtons
     controller:Execute(updateLayout)
     RegisterStateDriver(controller, "layout", "refresh")
+    -- Native focus notifications give immediate out-of-combat routing updates.
+    -- The restricted state driver continues updating ownership during combat.
+    if hooksecurefunc and bar.UpdateActionBarFocusedState then
+        hooksecurefunc(bar, "UpdateActionBarFocusedState", function() H:Refresh() end)
+    end
     return true
 end
 
@@ -389,6 +431,8 @@ function H:Refresh()
         if not enabled then self.controller:SetAttribute("healing", false) end
         self.controller:Execute(applyMode)
     end
+    self.controller:SetAttribute("gameplay", GameplayAvailable())
+    self.controller:Execute(updateLayout)
     local preference = self.toggleKey
     local direct = preference and preference ~= "off" and true or false
     local key = enabled and preference ~= "off" and GameplayAvailable() and self.bar:IsVisible()

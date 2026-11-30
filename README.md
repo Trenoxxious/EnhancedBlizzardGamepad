@@ -23,7 +23,7 @@ product folder Forever uses on your install), then `/reload`.
 | R2 (RT) or Options (Menu) | Send / submit (R2 sends on release; hold R2 + D-pad left/right to switch chat tabs) |
 | L1 / R1 (LB / RB) | Move text caret |
 | L3 (LS click) | Toggle symbols page (the ?123 / ABC / Àé keys switch pages too; selection stays on the key pressed, and every typing page is the same size) |
-| R3 (RS click) | Delete previous word |
+| R3 (RS click) | Enable or disable the Healing Support session |
 | Share (View) | Cycle chat channel: Say, Instance, Party, Raid, Guild, Yell, Whisper (only those available) |
 | Circle (B) or Touchpad | Close keyboard and hand control back to the window behind it (text kept, except chat) |
 
@@ -32,14 +32,17 @@ Mouse clicks on keys also work, which is the fallback in combat.
 ## Healing Support
 
 Choose the **Healing Support** icon next to Settings on the EBG keyboard to enable healing
-and reserve **R3 (right stick click)** for this session. The icon uses `bags-icon-addslots`.
+and reserve **R3 (right stick click)** for this session. The button shows the R3 controller
+glyph beside `bags-icon-addslots`: red means disabled, green means the session is enabled.
+Press **R3 anywhere in the keyboard** to activate that button directly.
 With the controller, move up from the top row's second-last key, or move left from Settings,
 then select it. The keyboard closes on release. R3 now toggles healing off and back on,
 replacing Ping during gameplay. A ten-second hint above the party frames explains this
-when healing is enabled, waiting until gameplay resumes if a UI window is still open.
+once per session, waiting until gameplay resumes if a UI window is still open.
 Press the keyboard's healing button again to end the session, turn healing off, and restore
 R3 to Ping. This also works if R3 has already switched healing off; the keyboard icon stays
-highlighted while R3 is reserved. R3 itself continues to toggle healing without ending the session.
+green while R3 is reserved. During gameplay, R3 toggles the healing D-pad without ending
+the session or repeating the hint. In the keyboard, R3 ends the session and restores Ping.
 **Reloading or logging out resets healing and releases the R3 override.** No shortcut choice
 is saved, and existing saved game bindings are not changed.
 

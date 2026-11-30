@@ -17,7 +17,7 @@ local BUTTON_ACTIONS = {
     PADDUP = "up", PADDDOWN = "down", PADDLEFT = "left", PADDRIGHT = "right",
     PADLSHOULDER = "caretleft", PADRSHOULDER = "caretright",
     PADLTRIGGER = "shift", PADRTRIGGER = "submit",
-    PADLSTICK = "symbols", PADRSTICK = "deleteword",
+    PADLSTICK = "symbols", PADRSTICK = "healer",
     PADFORWARD = "submit", PADBACK = "channel", PADSOCIAL = "close",
 }
 local REPEATABLE = { up = true, down = true, left = true, right = true, backspace = true, caretleft = true, caretright = true }
@@ -41,7 +41,8 @@ frame.layoutName = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall"
 frame.layoutName:SetPoint("TOPRIGHT", -PAD, -(PAD - 2))
 frame.layoutName:SetJustifyH("RIGHT")
 
--- Settings: a small gear in the header's top right corner, not a key. The pad reaches it with
+-- Settings and Healing Support use the same skinned buttons as the keys and channel tabs.
+-- The pad reaches Settings with
 -- D-pad up from the top row's last key (Delete); the mouse clicks it. The word "Settings" shows
 -- beside it only while it is selected, so it never competes with the keys.
 local GEAR_SIZE = 20
@@ -61,15 +62,10 @@ function ns.SetGearIcon(texture)
     end
     return false
 end
-frame.gear = CreateFrame("Button", nil, frame)
-frame.gear:SetSize(GEAR_SIZE + 6, GEAR_SIZE + 6)
+frame.gear = ns.Skin.CreateKey(frame)
+frame.gear.text:SetText("")
+frame.gear:SetSize(28, 28)
 frame.gear:SetPoint("TOPRIGHT", -(PAD - 4), -(PAD + 1))
-frame.gear.hilite = frame.gear:CreateTexture(nil, "BACKGROUND")
-frame.gear.hilite:SetPoint("TOPLEFT", -3, 3)
-frame.gear.hilite:SetPoint("BOTTOMRIGHT", 3, -3)
-frame.gear.hilite:SetTexture("Interface\\Buttons\\UI-Quickslot-Depress")
-frame.gear.hilite:SetVertexColor(1, 0.82, 0.3, 0.9)
-frame.gear.hilite:Hide()
 frame.gear.icon = frame.gear:CreateTexture(nil, "ARTWORK")
 frame.gear.icon:SetSize(GEAR_SIZE, GEAR_SIZE)
 frame.gear.icon:SetPoint("CENTER", 0, 0)
@@ -83,7 +79,7 @@ do
 end
 -- The name tag sits on its own dark plate, so it reads cleanly over a channel tab beneath it.
 frame.gear.tag = CreateFrame("Frame", nil, frame.gear, "BackdropTemplate")
-frame.gear.tag:SetPoint("RIGHT", frame.gear, "LEFT", -2, 0)
+frame.gear.tag:SetPoint("BOTTOMRIGHT", frame.gear, "TOPRIGHT", 0, 2)
 frame.gear.tag:SetHeight(20)
 frame.gear.tag:SetFrameLevel(frame.gear:GetFrameLevel() + 20)
 frame.gear.tag:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
@@ -94,18 +90,20 @@ frame.gear.tag.text:SetPoint("CENTER", 0, 0)
 frame.gear.tag.text:SetText(_G.SETTINGS or "Settings")
 frame.gear.tag:SetWidth(frame.gear.tag.text:GetStringWidth() + 14)
 frame.gear.tag:Hide()
-frame.heal = CreateFrame("Button", nil, frame)
-frame.heal:SetSize(GEAR_SIZE + 6, GEAR_SIZE + 6)
+frame.heal = ns.Skin.CreateKey(frame)
+frame.heal.text:SetText("")
+frame.heal:SetSize(58, 28)
 frame.heal:SetPoint("RIGHT", frame.gear, "LEFT", -6, 0)
 frame.heal.icon = frame.heal:CreateTexture(nil, "ARTWORK")
 frame.heal.icon:SetSize(GEAR_SIZE, GEAR_SIZE)
-frame.heal.icon:SetPoint("CENTER")
+frame.heal.icon:SetPoint("LEFT", 6, 0)
 frame.heal.icon:SetAtlas("bags-icon-addslots", false)
-frame.heal.hilite = frame.heal:CreateTexture(nil, "BACKGROUND")
-frame.heal.hilite:SetAllPoints(frame.heal)
-frame.heal.hilite:SetTexture("Interface\\Buttons\\UI-Quickslot-Depress")
-frame.heal.hilite:SetVertexColor(0.4, 1, 0.5, 0.9)
-frame.heal.hilite:Hide()
+frame.heal.hotkey = frame.heal:CreateTexture(nil, "ARTWORK")
+frame.heal.hotkey:SetSize(20, 20)
+frame.heal.hotkey:SetPoint("RIGHT", -6, 0)
+frame.heal.hotkeyText = frame.heal:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+frame.heal.hotkeyText:SetPoint("RIGHT", -6, 0)
+frame.heal.hotkeyText:SetText("R3")
 frame.heal.tag = CreateFrame("Frame", nil, frame.heal, "BackdropTemplate")
 frame.heal.tag:SetPoint("BOTTOMRIGHT", frame.heal, "TOPRIGHT", 0, 2)
 frame.heal.tag:SetSize(220, 38)
@@ -116,7 +114,7 @@ frame.heal.tag.text = frame.heal.tag:CreateFontString(nil, "OVERLAY", "GameFontN
 frame.heal.tag.text:SetPoint("CENTER")
 frame.heal.tag.text:SetText("Healing Support\nR3 replaces Ping for this session")
 frame.heal.tag:Hide()
-local GEAR_ROOM = 2 * (GEAR_SIZE + 14)
+local GEAR_ROOM = GEAR_SIZE + 14 + 58 + 8
 
 frame.preview = CreateFrame("Frame", nil, frame, "BackdropTemplate")
 frame.preview:SetPoint("TOPLEFT", PAD, -(PAD + HEADER_H))
@@ -1288,8 +1286,10 @@ function KB:Build()
     maxW = math.max(maxW, frame.legend:GetWidth() + 8)
     local gear = self:GearShown()
     frame.gear:SetShown(gear)
-    frame.heal:SetShown(gear)
-    self.tabWrap = maxW - (self.page == "quests" and 150 or 0) - (gear and GEAR_ROOM or 0)
+    frame.heal:Show()
+    self.tabWrap = maxW - (self.page == "quests" and 150 or 0) - GEAR_ROOM
+    frame.layoutName:ClearAllPoints()
+    frame.layoutName:SetPoint("TOPRIGHT", -(PAD + GEAR_ROOM), -(PAD - 2))
     self:RefreshHeader()
     local width = maxW + PAD * 2
     local headerH = HEADER_H
@@ -1329,7 +1329,7 @@ function KB:Build()
     end
     for i = n + 1, #pool do pool[i]:Hide() end
 
-    local onGear = self.sel and self.sel[1] == 0 and gear
+    local onGear = self:OnHealer() or (self:OnGear() and gear)
     if not onGear and (not self.sel or not self.grid[self.sel[1]] or not self.grid[self.sel[1]][self.sel[2]]) then
         self.sel = { math.min(2, #rows), 1 }
     end
@@ -1348,7 +1348,7 @@ function KB:OnHealer() return self:OnHeader() and self.sel[2] == 2 end
 function KB:PaintGear()
     local g = frame.gear
     local on = self:OnGear() and g:IsShown()
-    g.hilite:SetShown(on)
+    ns.Skin.StyleKey(g, on and "selected" or "normal")
     g.icon:SetVertexColor(on and 1 or 0.7, on and 0.9 or 0.7, on and 0.6 or 0.7)
     if on then g.tag:SetWidth(g.tag.text:GetStringWidth() + 14) end
     g.tag:SetShown(on)
@@ -1356,10 +1356,23 @@ function KB:PaintGear()
     local selected = self:OnHealer() and heal:IsShown()
     local active = ns.Healer and ns.Healer.controller and ns.Healer.controller:GetAttribute("healing")
     local armed = active or (ns.Healer and ns.Healer.sessionR3)
-    heal.hilite:SetShown((selected or armed) and true or false)
-    heal.icon:SetVertexColor(armed and 0.4 or 1, 1, armed and 0.5 or 1)
-    heal.tag.text:SetText(armed and "Disable Healing Support\nRestore R3 Ping"
-        or "Enable Healing Support\nR3 replaces Ping for this session")
+    ns.Skin.StyleKey(heal, selected and "selected" or "normal", armed and "confirm" or nil)
+    heal.icon:SetVertexColor(armed and 0.3 or 1, armed and 1 or 0.3, armed and 0.4 or 0.3)
+    if heal.hotkeyNative == nil then
+        heal.hotkeyNative = ns.Glyphs.CreateNativeIcon(heal) or false
+        if heal.hotkeyNative then
+            heal.hotkeyNative:SetSize(20, 20)
+            heal.hotkeyNative:SetPoint("RIGHT", -6, 0)
+            heal.hotkeyNative:EnableMouse(false)
+        end
+    end
+    local nativeGlyph = heal.hotkeyNative and ns.Glyphs.BindNativeIcon(heal.hotkeyNative, "PADRSTICK")
+    if heal.hotkeyNative then heal.hotkeyNative:SetShown(nativeGlyph and true or false) end
+    local atlasGlyph = not nativeGlyph and ns.Glyphs.Apply(heal.hotkey, "PADRSTICK")
+    heal.hotkey:SetShown(atlasGlyph and true or false)
+    heal.hotkeyText:SetShown(not nativeGlyph and not atlasGlyph)
+    heal.tag.text:SetText(armed and "R3: Disable Healing Support\nRestore R3 Ping"
+        or "R3: Enable Healing Support\nR3 replaces Ping for this session")
     heal.tag:SetShown(selected)
 end
 
@@ -1724,7 +1737,8 @@ local function ReleaseField(box, tag)
 end
 
 -- Focus rule: this addon never changes keyboard focus itself (no ClearFocus, no chat
--- deactivate, no Enter handlers), except through ReleaseField above: closing chat after Send,
+-- deactivate, no Enter handlers), except through ReleaseField above: closing chat after Send
+-- or the explicit healer-session button,
 -- and releasing the field when the reload pop-up opens. On Forever a focus change runs Blizzard's gamepad binding
 -- manager, and when addon code starts it that manager's state is tainted for the rest of the
 -- session, which blocks SetPreferredGamepadInteractTarget. Focus is only ever released by
@@ -1795,16 +1809,22 @@ end
 
 local ACTIONS = {}
 
+function ACTIONS.healer(self)
+    ns.PlayClick()
+    ns.Skin.FlashKey(frame.heal)
+    if self.padButton then self.healerOnRelease = self.padButton else self:ToggleHealer() end
+end
+
 function ACTIONS.select(self)
     if self:OnHealer() then
-        ns.PlayClick()
-        if self.padButton then self.healerOnRelease = self.padButton else self:ToggleHealer() end
+        ACTIONS.healer(self)
         return
     end
     if self:OnGear() then
         -- From the pad the window opens on the button's release, so that release is not left
         -- over for the window (or the game) to see.
         ns.PlayClick()
+        ns.Skin.FlashKey(frame.gear)
         if self.padButton then self.settingsOnRelease = self.padButton else self:OpenSettings() end
         return
     end
@@ -1814,7 +1834,14 @@ end
 
 function KB:ToggleHealer()
     local ok, message = ns.Healer:ToggleFromKeyboard()
-    if ok then ns.DismissKeyboard() ns.Healer:Refresh()
+    if ok then
+        -- DismissKeyboard normally leaves the native field available for typing.
+        -- A healer-session action returns to gameplay, so close the chat field
+        -- first rather than revealing its previously faded, unsent draft.
+        local box = self.target
+        if box and not box:IsForbidden() and ns.IsChatBox(box) then ReleaseField(box, "healer mode") end
+        ns.DismissKeyboard()
+        ns.Healer:Refresh()
     else ns.Print(message) end
     self:PaintGear()
 end
@@ -1823,6 +1850,7 @@ frame.heal:SetScript("OnEnter", function() KB:SelectKey(0, 2) end)
 frame.heal:SetScript("OnClick", function()
     KB:SelectKey(0, 2)
     ns.PlayClick()
+    ns.Skin.FlashKey(frame.heal)
     KB:ToggleHealer()
 end)
 
@@ -1830,6 +1858,7 @@ frame.gear:SetScript("OnEnter", function() KB:SelectKey(0, 1) end)
 frame.gear:SetScript("OnClick", function()
     KB:SelectKey(0, 1)
     ns.PlayClick()
+    ns.Skin.FlashKey(frame.gear)
     KB:OpenSettings()
 end)
 function ACTIONS.up(self) self:Move(0, -1) end
@@ -2157,7 +2186,10 @@ end
 -- movement switches between them; down returns to the corresponding key.
 function KB:Move(dx, dy)
     if self:OnHeader() then
-        if dx ~= 0 then self:SelectKey(0, self.sel[2] == 1 and 2 or 1) return end
+        if dx ~= 0 then
+            self:SelectKey(0, self:GearShown() and (self.sel[2] == 1 and 2 or 1) or 2)
+            return
+        end
         if dy > 0 then
             local row = self.grid[1]
             self:SelectKey(1, self:OnHealer() and math.max(1, #row - 1) or #row)
@@ -2172,7 +2204,7 @@ function KB:Move(dx, dy)
         self:SelectKey(0, 1)
         return
     end
-    if dy < 0 and r == 1 and c == #self.grid[1] - 1 and self:GearShown() then
+    if dy < 0 and r == 1 and c == #self.grid[1] - 1 then
         self:SelectKey(0, 2)
         return
     end
@@ -2422,6 +2454,7 @@ function ns.OnSettingsOpened()
     r2Held = false
     wipe(consumed)
     KB.settingsOnRelease = nil
+    KB.healerOnRelease = nil
     if frame:IsShown() then Capture(false) end
 end
 
@@ -2435,6 +2468,7 @@ end
 function ns.OnCombatStart()
     held, stickDir, rstickDir, mirrorDir = nil, nil, nil, nil
     r2Held = false
+    KB.healerOnRelease = nil
     wipe(consumed)
     KB.combatLocked = frame:IsShown()
     frame.combat:SetShown(frame:IsShown())
@@ -2631,6 +2665,7 @@ end
 
 function KB:FinishClose()
     self.closing = false
+    self.healerOnRelease = nil
     if self.closeTimer then self.closeTimer:Cancel() self.closeTimer = nil end
     wipe(consumed)
     r2Held = false
