@@ -1,0 +1,21 @@
+<Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <StatusBar name="EBGHealerHealthTemplate" virtual="true">
+        <Layers>
+            <Layer level="ARTWORK">
+                <Texture parentKey="Fill" file="Interface\Buttons\WHITE8X8"/>
+            </Layer>
+            <Layer level="BACKGROUND" textureSubLevel="-1">
+                <!-- Match GamepadActionBarButtonTemplate's native square mask. -->
+                <MaskTexture parentKey="Mask" atlas="SquareMask" hWrapMode="CLAMPTOBLACKADDITIVE" vWrapMode="CLAMPTOBLACKADDITIVE">
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="3" y="-3"/>
+                        <Anchor point="BOTTOMRIGHT" x="-3" y="3"/>
+                    </Anchors>
+                    <MaskedTextures>
+                        <MaskedTexture childKey="Fill"/>
+                    </MaskedTextures>
+                </MaskTexture>
+            </Layer>
+        </Layers>
+    </StatusBar>
+</Ui>

@@ -73,6 +73,7 @@ for _, name in ipairs({ "SetFrameStrata", "SetFrameLevel", "SetToplevel", "SetCl
     Frame[name] = function() end
 end
 function Frame:SetScale(v) self.scale = v end
+function Frame:SetAtlas(atlas) self.atlas = atlas end
 function Frame:EnableMouse(v) self.mouseEnabled = v end
 function Emit(event,...)
     for _,f in ipairs(frames) do if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f,event,...) end end

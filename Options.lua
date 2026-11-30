@@ -122,6 +122,12 @@ local function DefineSettings()
     Check("requirePad", "Only with a gamepad", true,
         "Open automatically only while the gamepad is the active input, so typing on a physical keyboard is left alone.")
     Check("sounds", "Key sounds", true, "Play a click when a key is pressed.")
+    Check("healerEnabled", "Healing Support", true,
+        "Party targeting on the unmodified D-pad. The keyboard's healing button enables it and reserves R3 instead of Ping until reload or logout. Trigger bars keep their abilities. Changes during combat apply afterward.",
+        function(v)
+            ns.db.healerEnabled = v
+            if ns.Healer then ns.Healer:Refresh() end
+        end)
 
     Header("Keyboard")
     Choice("layout", "Layout", "Key arrangement. Automatic follows the game's language.", LayoutList,

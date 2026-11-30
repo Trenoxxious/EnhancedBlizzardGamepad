@@ -7,6 +7,10 @@ local searchNames = { BagItemSearchBox = true, BankItemSearchBox = true }
 local roots = {
     ContainerFrameCombinedBags = "Bags", BankFrame = "Bank", BankPanel = "Bank",
     GuildBankFrame = "Guild Bank", AuctionHouseFrame = "Auction House", AuctionFrame = "Auction House",
+    -- Settings search rebuilds native controls from OnTextChanged. Unlike item
+    -- search, it has no C API adapter: keep it (and numeric settings) out of the
+    -- generic writer rather than running those handlers in addon execution.
+    SettingsPanel = "Settings",
 }
 function Input.Context(box)
     local f = box
@@ -31,8 +35,14 @@ end
 function Input.Allows(box)
     if not box or (box.IsForbidden and box:IsForbidden()) then return false end
     if box.isEBGInput or box.isComposer then return true end
+    if Input.IsSettingsSearch(box) then return ns.SettingsSearch and ns.SettingsSearch.Available() end
     if Input.IsSearch(box) then return C_Container and type(C_Container.SetItemSearch) == "function" end
     return Input.Context(box) == nil
+end
+
+function Input.IsSettingsSearch(box)
+    local panel = _G.SettingsPanel
+    return box ~= nil and panel ~= nil and panel.SearchBox == box
 end
 
 local Buffer = {}

@@ -94,7 +94,29 @@ frame.gear.tag.text:SetPoint("CENTER", 0, 0)
 frame.gear.tag.text:SetText(_G.SETTINGS or "Settings")
 frame.gear.tag:SetWidth(frame.gear.tag.text:GetStringWidth() + 14)
 frame.gear.tag:Hide()
-local GEAR_ROOM = GEAR_SIZE + 14
+frame.heal = CreateFrame("Button", nil, frame)
+frame.heal:SetSize(GEAR_SIZE + 6, GEAR_SIZE + 6)
+frame.heal:SetPoint("RIGHT", frame.gear, "LEFT", -6, 0)
+frame.heal.icon = frame.heal:CreateTexture(nil, "ARTWORK")
+frame.heal.icon:SetSize(GEAR_SIZE, GEAR_SIZE)
+frame.heal.icon:SetPoint("CENTER")
+frame.heal.icon:SetAtlas("bags-icon-addslots", false)
+frame.heal.hilite = frame.heal:CreateTexture(nil, "BACKGROUND")
+frame.heal.hilite:SetAllPoints(frame.heal)
+frame.heal.hilite:SetTexture("Interface\\Buttons\\UI-Quickslot-Depress")
+frame.heal.hilite:SetVertexColor(0.4, 1, 0.5, 0.9)
+frame.heal.hilite:Hide()
+frame.heal.tag = CreateFrame("Frame", nil, frame.heal, "BackdropTemplate")
+frame.heal.tag:SetPoint("BOTTOMRIGHT", frame.heal, "TOPRIGHT", 0, 2)
+frame.heal.tag:SetSize(220, 38)
+frame.heal.tag:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8x8", edgeFile = "Interface\\Buttons\\WHITE8x8", edgeSize = 1 })
+frame.heal.tag:SetBackdropColor(0.04, 0.035, 0.03, 0.95)
+frame.heal.tag:SetBackdropBorderColor(0.4, 0.7, 0.4, 0.9)
+frame.heal.tag.text = frame.heal.tag:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+frame.heal.tag.text:SetPoint("CENTER")
+frame.heal.tag.text:SetText("Healing Support\nR3 replaces Ping for this session")
+frame.heal.tag:Hide()
+local GEAR_ROOM = 2 * (GEAR_SIZE + 14)
 
 frame.preview = CreateFrame("Frame", nil, frame, "BackdropTemplate")
 frame.preview:SetPoint("TOPLEFT", PAD, -(PAD + HEADER_H))
@@ -780,6 +802,7 @@ local LEGEND_QUESTS = {
 local function LegendItems(isChat, page)
     if page == "quests" then return LEGEND_QUESTS end
     if page == "items" then return { { "PAD1", "Link item" }, { "PADLSHOULDER", "Page", "PADRSHOULDER" }, { "PAD2", "Back" } } end
+    if page == "settingsresults" then return { { "PAD1", "Open setting" }, { "PADLSHOULDER", "Page", "PADRSHOULDER" }, { "PAD2", "Edit search" } } end
     local items = {}
     for i, v in ipairs(LEGEND_BASE) do items[i] = v end
     if isChat then items[#items + 1] = { "PADBACK", "Channel" } end
@@ -858,6 +881,7 @@ function KB:CurrentRows(page)
     if page == "accents" then return ns.AccentRows(layout) end
     if page == "quests" then return self:QuestRows() end
     if page == "items" then return self:ItemRows() end
+    if page == "settingsresults" then return self:SettingsRows() end
     local box = self.target
     if box and not box:IsForbidden() and ns.IsChatBox(box) then return layout.rows end
     self.plainRows = self.plainRows or {}
@@ -880,13 +904,33 @@ function KB:CurrentRows(page)
         end
         self.plainRows[layout.id] = cached
     end
-    if ns.Input.IsSearch(box) then
+    if ns.Input.IsSearch(box) or ns.Input.IsSettingsSearch(box) then
         local rows = {}
         for i, row in ipairs(cached) do rows[i] = row end
-        rows[#rows + 1] = { h = 28, { label = "Clear item filter", w = 12, action = "clearsearch" } }
+        rows[#rows + 1] = { h = 28, { label = ns.Input.IsSettingsSearch(box) and "Clear settings search" or "Clear item filter", w = 12, action = "clearsearch" } }
         return rows
     end
     return cached
+end
+
+function KB:SettingsRows()
+    local results = self.settingsResults or {}
+    self.settingsPages = math.max(1, math.ceil(#results / 8))
+    self.settingsPage = math.max(1, math.min(self.settingsPage or 1, self.settingsPages))
+    local rows = {}
+    for i = (self.settingsPage - 1) * 8 + 1, math.min(#results, self.settingsPage * 8) do
+        local result = results[i]
+        local label = result.scrollName and (result.category .. " - " .. result.name) or result.name
+        rows[#rows + 1] = { h = 32, gap = 4,
+            { label = label:gsub("|", "||"), w = 12, small = true, action = "opensetting", result = result } }
+    end
+    if #rows == 0 then rows[1] = { { label = "No matching settings - edit search", w = 12, action = "letters" } } end
+    rows[#rows + 1] = {
+        { label = "Prev", w = 3, action = "settingsprev", pad = "PADLSHOULDER" },
+        { label = "Edit search", w = 6, action = "letters", pad = "PAD2" },
+        { label = "Next", w = 3, action = "settingsnext", pad = "PADRSHOULDER" },
+    }
+    return rows
 end
 
 -- The inventory model also feeds the auction price-lookup tab.
@@ -1244,6 +1288,7 @@ function KB:Build()
     maxW = math.max(maxW, frame.legend:GetWidth() + 8)
     local gear = self:GearShown()
     frame.gear:SetShown(gear)
+    frame.heal:SetShown(gear)
     self.tabWrap = maxW - (self.page == "quests" and 150 or 0) - (gear and GEAR_ROOM or 0)
     self:RefreshHeader()
     local width = maxW + PAD * 2
@@ -1292,10 +1337,13 @@ function KB:Build()
     self:RefreshHeader()
 end
 
--- sel = { 0, 1 } is the settings gear.
-function KB:OnGear()
+-- Header selections: { 0, 1 } Settings; { 0, 2 } Healing Support.
+function KB:OnHeader()
     return self.sel and self.sel[1] == 0
 end
+
+function KB:OnGear() return self:OnHeader() and self.sel[2] == 1 end
+function KB:OnHealer() return self:OnHeader() and self.sel[2] == 2 end
 
 function KB:PaintGear()
     local g = frame.gear
@@ -1304,6 +1352,15 @@ function KB:PaintGear()
     g.icon:SetVertexColor(on and 1 or 0.7, on and 0.9 or 0.7, on and 0.6 or 0.7)
     if on then g.tag:SetWidth(g.tag.text:GetStringWidth() + 14) end
     g.tag:SetShown(on)
+    local heal = frame.heal
+    local selected = self:OnHealer() and heal:IsShown()
+    local active = ns.Healer and ns.Healer.controller and ns.Healer.controller:GetAttribute("healing")
+    local armed = active or (ns.Healer and ns.Healer.sessionR3)
+    heal.hilite:SetShown((selected or armed) and true or false)
+    heal.icon:SetVertexColor(armed and 0.4 or 1, 1, armed and 0.5 or 1)
+    heal.tag.text:SetText(armed and "Disable Healing Support\nRestore R3 Ping"
+        or "Enable Healing Support\nR3 replaces Ping for this session")
+    heal.tag:SetShown(selected)
 end
 
 -- Opens EBG's settings window over the keyboard. The keyboard lets go of the pad while the
@@ -1356,6 +1413,7 @@ function KB:RefreshKeys()
                 if key.action == "submit" then
                     local target = self.target
                     label = self.whisperPending and "Next" or
+                        (ns.Input.IsSettingsSearch(target) and "Search") or
                         (target and target.isEBGInput and target.submitLabel) or
                         (target and ns.IsChatBox(target) and "Send") or "Done"
                 end
@@ -1436,8 +1494,11 @@ function KB:RefreshHeader()
         pageName = ("Link a quest  %d/%d"):format(self.questPage or 1, self.questPages or 1)
     elseif self.page == "items" then
         pageName = ("Link an item  %d/%d"):format(self.itemPage or 1, self.itemPages or 1)
+    elseif self.page == "settingsresults" then
+        pageName = ("Settings  %d/%d"):format(self.settingsPage or 1, self.settingsPages or 1)
     end
     if self.target and ns.Input.IsSearch(self.target) then frame.title:SetText("Searching " .. (ns.Input.Context(self.target) or "items")) end
+    if ns.Input.IsSettingsSearch(self.target) then frame.title:SetText("Settings search") end
     frame.layoutName:SetText(pageName)
 end
 
@@ -1517,6 +1578,9 @@ function KB:RefreshPreview()
     local box = real and not real:IsForbidden() and TextTarget(self) or real
     if not box or box:IsForbidden() then frame.previewText:SetText("") return end
     local text = box:GetText() or ""
+    if self.page == "settingsresults" and text ~= self.settingsQuery then
+        self:SetPage("letters")
+    end
     local pos = box:GetCursorPosition() or #text
     if box.IsPassword and box:IsPassword() then
         text = string.rep("*", #text)
@@ -1575,6 +1639,7 @@ ns.IsItemSearchBox = ns.Input.IsSearch
 TextTarget = function(self)
     local box = Target(self)
     if not ns.Input.Allows(box) then return nil end
+    if ns.Input.IsSettingsSearch(box) then return ns.SettingsSearch.Target(box) end
     return ns.Input.IsSearch(box) and ns.Input.SearchTarget(box) or box
 end
 
@@ -1667,6 +1732,14 @@ end
 function KB:Submit()
     local box = Target(self)
     if not box then return end
+    if ns.Input.IsSettingsSearch(box) then
+        if not ns.Input.Allows(box) then return end
+        self.settingsQuery = ns.SettingsSearch.Target(box):GetText()
+        self.settingsResults = ns.SettingsSearch.Find(self.settingsQuery)
+        self.page, self.settingsPage, self.sel = "settingsresults", 1, { 1, 1 }
+        self:Build()
+        return
+    end
     if box.isEBGInput then
         local text, submit = box:GetText(), box.submit
         ns.HideKeyboard()
@@ -1723,6 +1796,11 @@ end
 local ACTIONS = {}
 
 function ACTIONS.select(self)
+    if self:OnHealer() then
+        ns.PlayClick()
+        if self.padButton then self.healerOnRelease = self.padButton else self:ToggleHealer() end
+        return
+    end
     if self:OnGear() then
         -- From the pad the window opens on the button's release, so that release is not left
         -- over for the window (or the game) to see.
@@ -1733,6 +1811,20 @@ function ACTIONS.select(self)
     local b = self.grid[self.sel[1]] and self.grid[self.sel[1]][self.sel[2]]
     if b then self:PressKey(b.key) end
 end
+
+function KB:ToggleHealer()
+    local ok, message = ns.Healer:ToggleFromKeyboard()
+    if ok then ns.DismissKeyboard() ns.Healer:Refresh()
+    else ns.Print(message) end
+    self:PaintGear()
+end
+
+frame.heal:SetScript("OnEnter", function() KB:SelectKey(0, 2) end)
+frame.heal:SetScript("OnClick", function()
+    KB:SelectKey(0, 2)
+    ns.PlayClick()
+    KB:ToggleHealer()
+end)
 
 frame.gear:SetScript("OnEnter", function() KB:SelectKey(0, 1) end)
 frame.gear:SetScript("OnClick", function()
@@ -1753,6 +1845,20 @@ function ACTIONS.deleteword(self) self:DeleteWord() end
 function ACTIONS.submit(self) self:Submit() end
 function ACTIONS.clearsearch(self)
     if ns.Input.IsSearch(self.target) then ns.Input.SetSearch("") self:RefreshPreview() end
+    if ns.Input.IsSettingsSearch(self.target) then ns.SettingsSearch.Target(self.target):SetText("") self:RefreshPreview() end
+end
+function ACTIONS.settingsprev(self)
+    self.settingsPage = ((self.settingsPage or 1) - 2) % (self.settingsPages or 1) + 1
+    self.sel = { 1, 1 }
+    self:Build()
+end
+function ACTIONS.settingsnext(self)
+    self.settingsPage = (self.settingsPage or 1) % (self.settingsPages or 1) + 1
+    self.sel = { 1, 1 }
+    self:Build()
+end
+function ACTIONS.opensetting(self, key)
+    if ns.Input.IsSettingsSearch(self.target) and key and ns.SettingsSearch.Open(key.result) then ns.DismissKeyboard() end
 end
 function ACTIONS.items(self)
     if not self.target or not ns.IsChatBox(self.target) then return end
@@ -1801,8 +1907,8 @@ function ACTIONS.questlink(self, key)
 end
 
 function ACTIONS.close(self)
-    -- Circle backs out of the quest picker before it closes the keyboard.
-    if self.page == "quests" or self.page == "items" then self:SetPage("letters") return end
+    -- Circle backs out of a picker before it closes the keyboard.
+    if self.page == "quests" or self.page == "items" or self.page == "settingsresults" then self:SetPage("letters") return end
     local box = self.target
     if box and not box:IsForbidden() and ns.IsChatBox(box) then pcall(box.SetText, box, "") end
     ns.DismissKeyboard()
@@ -2047,14 +2153,14 @@ local function NearestInRow(row, cx)
 end
 
 -- Horizontal moves wrap within the row; vertical moves pick the key whose center is nearest.
--- The settings gear sits above the top row's last key: up from that key reaches it, down from
--- it returns there, and up from it wraps to the bottom row. Every other top-row key wraps
--- straight to the bottom row as before.
+-- The two header controls sit above the top row's last two keys. Horizontal
+-- movement switches between them; down returns to the corresponding key.
 function KB:Move(dx, dy)
-    if self:OnGear() then
+    if self:OnHeader() then
+        if dx ~= 0 then self:SelectKey(0, self.sel[2] == 1 and 2 or 1) return end
         if dy > 0 then
             local row = self.grid[1]
-            self:SelectKey(1, #row)
+            self:SelectKey(1, self:OnHealer() and math.max(1, #row - 1) or #row)
         elseif dy < 0 then
             local last = #self.grid
             self:SelectKey(last, NearestInRow(self.grid[last], frame:GetWidth()))
@@ -2064,6 +2170,10 @@ function KB:Move(dx, dy)
     local r, c = self.sel[1], self.sel[2]
     if dy < 0 and r == 1 and c == #self.grid[1] and self:GearShown() then
         self:SelectKey(0, 1)
+        return
+    end
+    if dy < 0 and r == 1 and c == #self.grid[1] - 1 and self:GearShown() then
+        self:SelectKey(0, 2)
         return
     end
     if dx ~= 0 then
@@ -2144,6 +2254,8 @@ frame:SetScript("OnGamePadButtonDown", function(self, button)
         if action == "caretleft" then action = "questprev" elseif action == "caretright" then action = "questnext" end
     elseif KB.page == "items" then
         if action == "caretleft" then action = "itemprev" elseif action == "caretright" then action = "itemnext" end
+    elseif KB.page == "settingsresults" then
+        if action == "caretleft" then action = "settingsprev" elseif action == "caretright" then action = "settingsnext" end
     end
     KB.padButton = button
     local ok, err = pcall(KB.RunAction, KB, action)
@@ -2167,6 +2279,10 @@ frame:SetScript("OnGamePadButtonUp", function(self, button)
     if KB.settingsOnRelease == button then
         KB.settingsOnRelease = nil
         if not KB.closing and frame:IsShown() then KB:OpenSettings() end
+    end
+    if KB.healerOnRelease == button then
+        KB.healerOnRelease = nil
+        if not KB.closing and frame:IsShown() then KB:ToggleHealer() end
     end
     if KB.closing and not next(consumed) then KB:FinishClose() end
 end)
@@ -2219,6 +2335,7 @@ end)
 
 local previewElapsed = 0
 frame:SetScript("OnUpdate", function(self, dt)
+    if ns.Input.IsSettingsSearch(KB.target) and (KB.target:IsForbidden() or not KB.target:IsVisible()) then ns.HideKeyboard() return end
     local now = GetTime()
     -- Remember when the mouse was last pressed on the keyboard, so a focus loss can be told
     -- apart from one caused by Enter or Escape while the pointer just rests over the keyboard.
@@ -2403,12 +2520,18 @@ function ns.ShowKeyboard(manual, forced)
         return
     end
     if not ns.Input.Allows(box) then
-        ns.Print("This native field is not enabled for EBG typing. For auction search use /ebg ah.")
+        if ns.Input.IsSettingsSearch(box) then
+            ns.Print("Gamepad Settings search is unavailable on this client. Use native Settings controls.")
+        elseif ns.Input.Context(box) == "Settings" then
+            ns.Print("Use the Settings search box for EBG search; other settings fields use native controls.")
+        else
+            ns.Print("This native field is not enabled for EBG typing. For auction search use /ebg ah.")
+        end
         return
     end
     ns.dismissedBox = nil
     -- A fresh open starts on the keys, not on the settings gear left selected last time.
-    if not frame:IsShown() and KB:OnGear() then KB.sel = nil end
+    if not frame:IsShown() and KB:OnHeader() then KB.sel = nil end
     KB:SetTarget(box)
     if not frame:IsShown() then
         frame:SetAlpha(1)
@@ -2558,7 +2681,7 @@ function ns.RebuildKeyboard(resetKeys)
         wipe(pool)
     end
     -- Selection stays on the gear when a change made in the settings window rebuilds the keys.
-    if not KB:OnGear() then KB.sel = nil end
+    if not KB:OnHeader() then KB.sel = nil end
     KB:Build()
 end
 

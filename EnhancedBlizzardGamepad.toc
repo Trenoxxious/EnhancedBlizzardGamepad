@@ -11,7 +11,11 @@ Core.lua
 Layouts.lua
 Skin.lua
 Glyphs.lua
+Healer.xml
+Healer.lua
+HealerTest.lua
 TextSafety.lua
+SettingsSearch.lua
 Inventory.lua
 FocusTracker.lua
 Keyboard.lua

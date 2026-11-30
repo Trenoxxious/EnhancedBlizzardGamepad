@@ -1,4 +1,5 @@
 <Bindings>
+  <Binding name="CLICK EBGHealerToggle:Direct" runOnUp="true" category="ADDONS" header="ENHANCEDBLIZZARDGAMEPAD"/>
   <Binding name="EBG_TOGGLE" category="ADDONS" header="ENHANCEDBLIZZARDGAMEPAD">
     EnhancedBlizzardGamepad_Toggle()
   </Binding>

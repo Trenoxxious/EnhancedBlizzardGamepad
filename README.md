@@ -22,12 +22,96 @@ product folder Forever uses on your install), then `/reload`.
 | L2 (LT) | Shift. Press twice quickly for caps lock |
 | R2 (RT) or Options (Menu) | Send / submit (R2 sends on release; hold R2 + D-pad left/right to switch chat tabs) |
 | L1 / R1 (LB / RB) | Move text caret |
-| L3 (LS click) | Toggle symbols page (the ?123 / ABC / Ã€Ã© keys switch pages too; selection stays on the key pressed, and every typing page is the same size) |
+| L3 (LS click) | Toggle symbols page (the ?123 / ABC / Àé keys switch pages too; selection stays on the key pressed, and every typing page is the same size) |
 | R3 (RS click) | Delete previous word |
 | Share (View) | Cycle chat channel: Say, Instance, Party, Raid, Guild, Yell, Whisper (only those available) |
 | Circle (B) or Touchpad | Close keyboard and hand control back to the window behind it (text kept, except chat) |
 
 Mouse clicks on keys also work, which is the fallback in combat.
+
+## Healing Support
+
+Choose the **Healing Support** icon next to Settings on the EBG keyboard to enable healing
+and reserve **R3 (right stick click)** for this session. The icon uses `bags-icon-addslots`.
+With the controller, move up from the top row's second-last key, or move left from Settings,
+then select it. The keyboard closes on release. R3 now toggles healing off and back on,
+replacing Ping during gameplay. A ten-second hint above the party frames explains this
+when healing is enabled, waiting until gameplay resumes if a UI window is still open.
+Press the keyboard's healing button again to end the session, turn healing off, and restore
+R3 to Ping. This also works if R3 has already switched healing off; the keyboard icon stays
+highlighted while R3 is reserved. R3 itself continues to toggle healing without ending the session.
+**Reloading or logging out resets healing and releases the R3 override.** No shortcut choice
+is saved, and existing saved game bindings are not changed.
+
+The automatic **L1 (LB) + L3 (left stick)** chord remains available when L3 is free.
+For testing, **`/healbind r3`**, `/healbind l3`, or `/healbind F8` select a dedicated key for
+this session only. Its override is released while navigating UI. `/healbind auto`
+restores the original chord attempt; `/healbind off` removes the automatic override.
+You can also assign **Toggle Healing Support** under **Enhanced Blizzard Gamepad** in Key
+Bindings; this standard binding requires no bumper. Use `/healbind` or `/healmode status`
+to inspect the active shortcut.
+It starts off after each reload. The unmodified D-pad group becomes a party display with
+names, class-colored health filling each frame vertically from the bottom, and a gold border
+on your current target. Health has a darker base fading to the class color at the top; Blizzard's
+native slot art makes missing health visible. Labels stay above
+the fill, and there is no surrounding panel background:
+
+| Position / D-pad | Unit |
+|---|---|
+| Up | Party member 1 |
+| Right | Party member 2 |
+| Down | Party member 3 |
+| Left | Party member 4 |
+| Center | You (click to self-target) |
+
+Pressing an unmodified D-pad direction targets that party slot; pressing that direction again
+returns to yourself, then back to the ally on the next press. Empty slots do nothing. Selection
+tracks allies chosen with the healer controls, including mouse clicks on those frames; outside
+combat it also synchronizes with target changes made elsewhere. Repeated down events from a
+held button never toggle selection. Test mode and out-of-combat targeting also ignore repeats
+of the same direction for about 0.2 seconds; other directions remain immediately available.
+Combat uses the release gate rather than a timed buffer because restricted handlers expose
+no clock. Each frame uses Blizzard's `gamepad-actionbar-squareslot-border-normal` atlas and
+`SquareMask` for the health fill. Selection uses the native selected border and bright square
+focus glow; there is no extra custom rectangular border. Directional slots use the matching
+`gamepad-actionbar-squareslot-generic-dpad*-normal` background; the center uses blank-slot art.
+Empty slots have no text, and directions are shown by the artwork rather than labels.
+The 40×40 layout with two-pixel gaps is displayed at **90% scale** when focused, and **72%**
+when a modifier is held or the native unmodified action bar loses focus (a further 20%
+reduction). A restricted state driver follows focus during combat as well; preview uses
+the same scale. Health extends under the native border and is clipped
+by a fixed rounded mask on an ordinary texture following the transparent status-bar fill.
+The mask is declared in XML using Blizzard's atlas, clamp modes, and three-pixel inset,
+keeping the fill inside the native rim as health changes.
+The L2, R2, and L2+R2 action groups retain their abilities and visuals. The display follows
+the native unmodified bar's position and visibility, including compact layouts and override
+bars. Slots use WoW's `party1`–`party4` unit order; this is a party display, not a raid selector.
+The toggle and targeting use secure handlers, including during combat. Initialization and
+changes to the **Healing Support** option under `/ebg options` wait until combat ends.
+
+For testing, `/healmode` toggles the mode outside combat; `/healmode on` and `/healmode off`
+set it explicitly. `/healmode status` reports its state and shortcut availability, including
+during combat. Use the chosen Healing Support binding for combat toggling.
+
+`/healmodetest` shows five sample frames over the hidden unmodified D-pad, at the live overlay's
+actual position and scale. It follows HUD movement and scaling and leaves trigger groups alone.
+Test controls appear separately near the top of the screen, with no panel background. No party
+is required. Without a visible controller HUD, sample frames appear in the center with a notice
+to enable the HUD for actual placement. It uses the live card layout and vertical health fills
+with injured, recovering, and dead/offline/empty samples. D-pad selects a simulated party target;
+Cross/A selects yourself. Click any occupied
+frame to test with a mouse. L1/R1 or the sample buttons cycle the health scenarios.
+The gold border and "Test target" label show the simulated selection; your real target and
+live healing mode are preserved. Circle/B, Escape, the Close button, or `/healmodetest off`
+closes it. The bare command toggles; `on` opens it explicitly. Preview closes on combat entry
+and yields controller input while other UI screens are active. This tests presentation and
+selection feedback; verify real targeting and combat behavior with `/healmode` in a party.
+
+The shortcut respects your existing shoulder-to-keyboard modifier emulation. When L1 does
+not emulate a keyboard modifier, it uses an otherwise unbound L3; a plain L3 press does
+nothing. EBG preserves conflicting bindings instead of replacing them. `/ebg status` reports
+the exact conflicting key/action if L1+L3 is unavailable. UI navigation, the keyboard, and
+the auction browser keep their controls. No controller CVars or saved bindings are changed.
 
 ## Settings window
 
@@ -111,6 +195,20 @@ shows the active query and a Clear button; Clear item filter is also reachable o
 A post-hook observes native filter changes, including clearing, so cached text cannot overwrite
 a newer native search. API failures retain the last successfully applied query and report an error.
 `/ebg bagsearch` can no longer disable this protection, including through older saved settings.
+
+Settings search follows the same input isolation rule: EBG keeps its query in an addon-owned
+buffer and never writes to Blizzard's search box. Select the search box in Esc > Options, type
+with the pad, then press Search (R2/RT) to see EBG's results. Cross/A opens the selected setting,
+L1/R1 pages through results, and Circle/B returns to editing the query. Clear settings search
+clears only EBG's query. Physical typing in the native field supersedes the cached query.
+
+Because Settings has no direct search API, EBG searches a read-only snapshot of registered
+category names, setting labels, and search tags. Selecting a result calls
+`C_SettingsUtil.OpenSettingsPanel` with its category ID and label; no native search handlers,
+layout builders, or setting callbacks run during EBG's search. Apply or discard pending changes
+before opening a result. Navigation is paused in combat. Availability-dependent entries may
+appear in the index but be hidden on the native page; dynamically computed labels and custom
+canvas contents are not indexed. Other native Settings text fields use Blizzard's controls.
 
 Only named item-search fields and actual SearchBox/SearchBar children in bag/bank contexts use
 the filter. Other native bank/guild-bank fields and native auction fields are excluded from EBG
@@ -410,6 +508,10 @@ so those clients fall back to QWERTY.
   at your UI scale and after moving the native window; native window geometry is read only.
 - From a clean `/reload`, search bags, clear, type with a physical keyboard in the native field,
   reopen EBG, switch to bank, and clear again. Verify the item filter strip and actual results agree.
+- From a clean `/reload`, focus the Settings search box, search for a setting, page through
+  results, return to editing, clear, and open a result. Verify the native search text stays
+  unchanged while using EBG, and that physical typing updates EBG's preview. Visit Social and
+  resume gamepad navigation afterward; check `/ebg blocked` for any protected-action failures.
 - Exercise bag/bank item movement, splitting, deposits/withdrawals, sorting, closing/reopening,
   and subsequent gamepad navigation. Check `/ebg blocked`; collect the client's taint log if blocked.
 - Search auctions by name and category; expand Weapons and Armor into nested categories/slots.
@@ -425,6 +527,12 @@ so those clients fall back to QWERTY.
   cooldown, and completion; verify searches wait until completion and work again afterward.
   Repeat with Auctionator's summary scan setting and autoscan, then close the auctioneer
   during a scan. With Auctionator disabled, confirm the scan control is absent.
+- In a party, toggle Healing Support with L1+L3 before and during combat. Check all four
+  directions, self-target by clicking the center, health, dead/offline/empty slots, and roster
+  changes. Test all three trigger layers with spells, items, macros, and flyouts; test native
+  targeting/possess overrides, compact/expanded layouts, UI navigation, and controller exit.
+  Hold a D-pad button while toggling the mode or changing trigger layers; its release must
+  not activate a different action. Verify native actions return when Healing Support is off.
 - Repeat with EBG alone, then the normal addon set. A clean blocked-action list alone does not
   establish absence of taint; live secure-execution behavior cannot be modeled by unit tests.
 
@@ -442,6 +550,24 @@ These checks do not render WoW or certify taint-free operation.
 Auctionator integration checks use an isolated mock host for optional-addon detection, load
 order, mouse/controller activation, scan mode selection, cooldown, progress, shared-query
 isolation, transactions, autoscan, errors, and leaving the auctioneer.
+
+Settings search checks run in a separate mock host and cover native-write isolation, read-only
+indexing, query editing, paging, focus handoff, native query synchronization, missing APIs,
+navigation failures, combat, and preservation of pending changes.
+
+Healing Support checks execute the restricted snippets in a mock engine with separate
+OnClick/PostClick dispatch. They cover targeting order, empty slots, held-button ownership,
+combat toggling, native action preservation, trigger bars, health/roster updates, shortcut
+conflicts, modifier emulation, UI handoff, and cleanup. Solo preview checks cover sample health,
+mouse/controller selection, empty slots, real-target isolation, no-controller use, and combat
+cleanup. Placement checks cover native movement/scale, visibility restoration, and the prohibition
+on anchoring protected frames to textures. Live combat/taint acceptance is pending.
+Implementation references: [native gamepad button dispatch](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_GamepadActionBars/MainActionBarFrame.lua),
+[secure script wrappers](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_RestrictedAddOnEnvironment/SecureHandlers.lua),
+[secure action dispatch](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_FrameXML/SecureTemplates.lua).
+
+Settings references: [Forever settings search and navigation](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_SettingsPanel.lua),
+[settings label and tag registration](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_Settings_Shared/Blizzard_Settings.lua).
 
 API reference: [Forever auction category data](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_AuctionHouseUI/Camelot/Blizzard_AuctionData.lua),
 [Forever search bar](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_AuctionHouseUI/Shared/Blizzard_AuctionHouseSearchBar.lua).

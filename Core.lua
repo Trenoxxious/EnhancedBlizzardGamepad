@@ -11,6 +11,7 @@ local DEFAULTS = {
     layout = nil,        -- nil = pick from GetLocale()
     scale = 1.0,
     sounds = true,
+    healerEnabled = true,
     skin = "dialog",
     glowAtlas = nil,     -- optional atlas name for the selection glow
     stickNav = false,
@@ -521,6 +522,7 @@ local function HandleSlash(msg)
         for _, l in ipairs(ns.Skin.Diagnostics()) do lines[#lines + 1] = l end
         lines[#lines + 1] = ""
         lines[#lines + 1] = "Nav pointer: " .. ns.PointerDiagnostics()
+        if ns.Healer then lines[#lines + 1] = "Healing Support: " .. ns.Healer:GetStatus() end
         ns.ShowReport("status", lines)
     else
         ns.Print("Commands: options, show, hide, toggle, ah [auto], auto [on|off], pad [on|off], layout <id>, scale <0.5-2>, skin <id>, glow <atlas|off>, atlas [FrameName|ui], bg <atlas|default>, shade <0-1>, keyart <up> [down]|off|default, keypad <0-0.4>, keybleed <0-12>, keyglow <0-2>, entrybox <base>|off|default, glyphs, mixins, probe <FrameName>, check <atlas names>, legendart, lfg, bagsearch, enter, legend, chatbox, closeonsend [on|off], pointer, mirror, mirrorscroll, fadechat, prompts, sounds, blocked [clear], status")
