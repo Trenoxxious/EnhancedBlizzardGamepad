@@ -2,6 +2,7 @@
 -- verify addon behavior, not WoW's secure execution / taint implementation.
 frames, timers, messages = {}, {}, {}
 now, combat = 10, false
+function time() return 100000 + now end
 local Frame = {}
 Frame.__index = Frame
 function CreateFrame(kind, name, parent, template)

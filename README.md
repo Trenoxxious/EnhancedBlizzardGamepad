@@ -295,16 +295,16 @@ a swap would make, gains in green and losses in red (from `GetItemStats`; only s
 name). The stack of tooltips is scaled down together to fit the preview pane. These are EBG's own
 tooltips, filled with `SetInventoryItem`; Blizzard's shopping tooltips are not used.
 
-The preview pane can show the focused item on your character instead of its tooltip: press R3
+The preview pane can show the focused item on your character instead of its tooltip: press L3
 (right stick click) on any item that can be worn visibly, in Buy, Sell or Auctions. Your character
 model appears dressed in your current gear with that item tried on; moving to another item tries
-that one on instead, and R3 again returns to the tooltip (the middle mouse button on a row or on
+that one on instead, and L3 again returns to the tooltip (the middle mouse button on a row or on
 the model does the same, for testing with a mouse; it is not shown anywhere). The choice stays while the browser is
 open. Hold the right stick left or right to turn the model (or drag it with the mouse); the
 further it is pushed, the faster the turn. While the right stick can turn the model, an indicator
 sits at the bottom of the model: the right stick glyph between a left and a right arrow, the arrow
 on the side being turned toward lit gold. Items that cannot be shown on a character (rings,
-trinkets, potions...) keep their tooltip, and the legend offers R3 only when it applies. The model
+trinkets, potions...) keep their tooltip, and the legend offers L3 only when it applies. The model
 is EBG's own `DressUpModel`, dressed with `SetUnit`, `Dress` and `TryOn`; Blizzard's dressing room
 is never opened. The sticks are taken only while the model is on screen: the right stick (and the
 camera stick the game derives from it) stays with the model, so the camera does not swing, and the
@@ -367,7 +367,8 @@ the offline test suite; live secure-execution and visual checks remain required.
 | Triangle / Y | Search again / refresh current view |
 | L1 / R1 (LB / RB) | Change view |
 | L2 / R2 (LT / RT) | Previous / next results page |
-| R3 (right stick click) | Show the focused item on your character, or its tooltip again |
+| L3 (left stick click) | Show the focused item on your character, or its tooltip again |
+| R3 (right stick click) | Return focus to the top of the category pane |
 | Right stick left/right | Turn the character model (while it is shown) |
 
 Requests respect server throttling and allow one pending query. Changing a query in another

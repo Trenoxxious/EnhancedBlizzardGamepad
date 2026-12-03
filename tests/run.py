@@ -49,6 +49,9 @@ def load_host():
     return lua
 
 lua = load_host()
+lua.execute((root / "tests/whispers.lua").read_text(encoding="utf-8"))
+print(lua.globals().messages[len(lua.globals().messages)])
+lua = load_host()
 lua.execute((root / "tests/healer.lua").read_text(encoding="utf-8"))
 print(lua.globals().messages[len(lua.globals().messages)])
 lua = load_host()

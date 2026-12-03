@@ -86,8 +86,7 @@ ns.ShowKeyboard(true,buffer)
 ns.KB:RunAction("items")
 check(ns.KB.page=="items" and ns.KB.rows[1][1].link==link,"item picker shows actual link")
 ns.KB:PressKey(ns.KB.rows[1][1])
-check(buffer:GetText()==link.." " and ns.KB.page=="letters","item selection inserts and returns")
-ns.KB:RunAction("items")
+check(buffer:GetText()==link.." " and ns.KB.page=="items","item selection inserts and keeps picker open")
 ns.KB:RunAction("close")
 check(ns.KB.page=="letters" and buffer:GetText()==link.." ","Back preserves draft")
 ns.HideKeyboard()
@@ -160,7 +159,7 @@ check(categoryButton.focusRing:IsShown() and categoryButton.active,"category foc
 rowButton:GetScript("OnEnter")(rowButton)
 check(categoryButton.active and not categoryButton.focusRing:IsShown(),"moving focus retains category selection without focus glow")
 check(rowButton.role=="row" and rowButton.focusRing:IsShown(),"result focus uses row styling")
--- R3 shows the focused listing on a model of your character in place of its tooltip, and back.
+-- L3 shows the focused listing on a model of your character in place of its tooltip, and back.
 local af,model=ns.Auction.frame,ns.Auction.frame.model
 IsDressableItem=function() return true end
 model.SetUnit=function(self,u) self.unit=u end
@@ -168,9 +167,9 @@ model.Dress=function() end
 model.TryOn=function(self,l) self.tried=l end
 model.SetFacing=function(self,r) self.faced=r end
 af.EnableGamePadStick=function(self,on) self.sticksOn=on end
-af:GetScript("OnGamePadButtonDown")(af,"PADRSTICK")
-af:GetScript("OnGamePadButtonUp")(af,"PADRSTICK")
-check(model:IsShown() and model.unit=="player" and model.tried=="item:1","R3 tries the focused listing on a model of your character")
+af:GetScript("OnGamePadButtonDown")(af,"PADLSTICK")
+af:GetScript("OnGamePadButtonUp")(af,"PADLSTICK")
+check(model:IsShown() and model.unit=="player" and model.tried=="item:1","L3 tries the focused listing on a model of your character")
 check(af.sticksOn and model.turnHint:IsShown(),"the right stick is taken and the turn indicator shown while the model is up")
 af:GetScript("OnGamePadStick")(af,"Right",1,0,1)
 model:GetScript("OnUpdate")(model,0.1)
@@ -178,18 +177,23 @@ check(model.faced and model.faced>0 and model.turnHint.lit==1,"right stick turns
 af:GetScript("OnGamePadStick")(af,"Right",0,0,0)
 model:GetScript("OnUpdate")(model,0.1)
 check(model.turnHint.lit==0,"releasing the stick stops turning")
-af:GetScript("OnGamePadButtonDown")(af,"PADRSTICK")
-af:GetScript("OnGamePadButtonUp")(af,"PADRSTICK")
-check(not model:IsShown() and not af.sticksOn,"R3 again returns to the tooltip and gives the sticks back")
+af:GetScript("OnGamePadButtonDown")(af,"PADLSTICK")
+af:GetScript("OnGamePadButtonUp")(af,"PADLSTICK")
+check(not model:IsShown() and not af.sticksOn,"L3 again returns to the tooltip and gives the sticks back")
 rowButton:GetScript("OnMouseUp")(rowButton,"MiddleButton")
-check(model:IsShown(),"middle-clicking a row shows it on your character, as R3 does")
+check(model:IsShown(),"middle-clicking a row shows it on your character, as L3 does")
 rowButton:GetScript("OnMouseUp")(rowButton,"MiddleButton")
 check(not model:IsShown(),"middle-clicking again returns to the tooltip")
 IsDressableItem=function() return false end
-af:GetScript("OnGamePadButtonDown")(af,"PADRSTICK")
-af:GetScript("OnGamePadButtonUp")(af,"PADRSTICK")
+af:GetScript("OnGamePadButtonDown")(af,"PADLSTICK")
+af:GetScript("OnGamePadButtonUp")(af,"PADLSTICK")
 check(not model:IsShown(),"an item that cannot be worn keeps its tooltip")
 IsDressableItem=nil
+af:GetScript("OnGamePadButtonDown")(af,"PADRSTICK")
+af:GetScript("OnGamePadButtonUp")(af,"PADRSTICK")
+check(af.categoryButtons[1].focusRing:IsShown(),"R3 returns focus to the top category")
+check(not af.categoryTitle:IsShown() and af.categoryHint:IsShown(),"category header is removed and shortcut remains visible")
+rowButton:GetScript("OnEnter")(rowButton)
 -- An equipment tooltip gets the equipped item for its slot underneath, headed "Equipped".
 GetItemInfoInstant=function(id) return id,"Armor","Cloth","INVTYPE_HEAD",134400,4,1 end
 GetInventoryItemLink=function(_,slot) if slot==1 then return "|cffffffff|Hitem:7::::::::|h[Old Cowl]|h|r" end end

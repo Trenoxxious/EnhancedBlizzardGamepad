@@ -611,13 +611,6 @@ local function ChannelList(box)
     if whisperActive then
         add({ type = cur, tell = curTell, label = "To " .. ShortName(curTell), available = true, active = true })
     end
-    -- Reply to the most recent whisper received.
-    if ChatEdit_GetLastTellTarget then
-        local ok, name, tellType = pcall(ChatEdit_GetLastTellTarget)
-        if ok and name and name ~= "" and not (whisperActive and name == curTell) then
-            add({ type = tellType or "WHISPER", tell = name, label = "Reply " .. ShortName(name), available = true, active = false })
-        end
-    end
     list[#list + 1] = { type = "WHISPER", pending = true, label = CHANNEL_LABEL.WHISPER, available = true, active = pending and true or false }
     if not found then
         -- Officer and anything else not listed: show as an extra active tab.
@@ -792,12 +785,13 @@ frame.legend:SetHeight(LEGEND_H)
 frame.legend.entries = {}
 
 local LEGEND_BASE = {
-    { "PAD1", "Type" }, { "PADLSHOULDER", "Cursor", "PADRSHOULDER" }, { "PADLSTICK", "?123" },
+    { "PAD1", "Type" }, { "PADLSHOULDER", "Cursor", "PADRSHOULDER" },
 }
 local LEGEND_QUESTS = {
     { "PAD1", "Link quest" }, { "PADLSHOULDER", "Page", "PADRSHOULDER" }, { "PAD2", "Back" },
 }
 local function LegendItems(isChat, page)
+    if page == "whispers" then return { { "PAD1", "Select" }, { "PAD2", "Back" } } end
     if page == "quests" then return LEGEND_QUESTS end
     if page == "items" then return { { "PAD1", "Link item" }, { "PADLSHOULDER", "Page", "PADRSHOULDER" }, { "PAD2", "Back" } } end
     if page == "settingsresults" then return { { "PAD1", "Open setting" }, { "PADLSHOULDER", "Page", "PADRSHOULDER" }, { "PAD2", "Edit search" } } end
@@ -877,6 +871,7 @@ function KB:CurrentRows(page)
     if page == "numpad" then return ns.NumpadRows end
     if page == "symbols" then return ns.SymbolRows end
     if page == "accents" then return ns.AccentRows(layout) end
+    if page == "whispers" then return self:WhisperRows() end
     if page == "quests" then return self:QuestRows() end
     if page == "items" then return self:ItemRows() end
     if page == "settingsresults" then return self:SettingsRows() end
@@ -932,6 +927,83 @@ function KB:SettingsRows()
 end
 
 -- The inventory model also feeds the auction price-lookup tab.
+-- Wall-clock timestamps survive reload/logout; receipt of another whisper
+-- refreshes that sender's four-hour lifetime. Keep an open picker stable.
+KB.recentWhisperers = {}
+function KB:HasUnseenWhispers()
+    local cutoff = time() - 4 * 60 * 60
+    local recent = ns.db and ns.db.recentWhisperers
+    for _, entry in ipairs(type(recent) == "table" and recent or {}) do
+        if type(entry) == "table" and entry.unseen == true and type(entry.name) == "string"
+            and entry.name ~= "" and type(entry.receivedAt) == "number" and entry.receivedAt >= cutoff then
+            return true
+        end
+    end
+    return false
+end
+function KB:RecentWhisperers()
+    local saved = ns.db and ns.db.recentWhisperers or {}
+    local valid, seen = {}, {}
+    local cutoff = time() - 4 * 60 * 60
+    for _, entry in ipairs(type(saved) == "table" and saved or {}) do
+        if type(entry) == "table" and type(entry.name) == "string" and entry.name ~= ""
+            and type(entry.receivedAt) == "number" and entry.receivedAt >= cutoff then
+            valid[#valid + 1] = entry
+        end
+    end
+    local recent = {}
+    self.recentWhisperers = {}
+    for _, entry in ipairs(valid) do
+        local key = entry.name:lower()
+        if not seen[key] and #recent < 5 then
+            seen[key] = true
+            recent[#recent + 1] = entry
+            self.recentWhisperers[#self.recentWhisperers + 1] = entry.name
+        end
+    end
+    if ns.db then ns.db.recentWhisperers = recent end
+    local unseen = self:HasUnseenWhispers()
+    if self.unseenWhispers ~= unseen then
+        self.unseenWhispers = unseen
+        if frame:IsShown() and self.grid then self:RefreshKeys() end
+    end
+    return self.recentWhisperers
+end
+local whisperEvents = CreateFrame("Frame")
+whisperEvents:RegisterEvent("CHAT_MSG_WHISPER")
+whisperEvents:RegisterEvent("PLAYER_LOGIN")
+whisperEvents:SetScript("OnEvent", function(_, event, _, sender)
+    if event == "PLAYER_LOGIN" then KB:RecentWhisperers() return end
+    if not ns.db then return end
+    if type(sender) ~= "string" or sender == "" then return end
+    KB:RecentWhisperers()
+    local recent = ns.db.recentWhisperers
+    for i = #recent, 1, -1 do
+        if recent[i].name:lower() == sender:lower() then table.remove(recent, i) end
+    end
+    table.insert(recent, 1, { name = sender, receivedAt = time(), unseen = true })
+    if #recent > 5 then table.remove(recent) end
+    KB:RecentWhisperers()
+end)
+local whisperElapsed = 0
+whisperEvents:SetScript("OnUpdate", function(_, elapsed)
+    whisperElapsed = whisperElapsed + elapsed
+    if whisperElapsed >= 60 then whisperElapsed = 0 KB:RecentWhisperers() end
+end)
+
+function KB:WhisperRows()
+    local rows = {}
+    for _, name in ipairs(self.whisperList or {}) do
+        rows[#rows + 1] = { h = 32, gap = 4,
+            { label = name, w = 8, action = "replywhisper", recipient = name, small = true },
+            { label = "Whisper", w = 2, action = "replywhisper", recipient = name, small = true },
+            { label = "Invite", w = 2, action = "invitewhisper", recipient = name, small = true } }
+    end
+    if #rows == 0 then rows[1] = { { label = "No whispers received in the last 4 hours", w = 12, action = "letters" } } end
+    rows[#rows + 1] = { { label = "Back", w = 12, action = "letters", pad = "PAD2" } }
+    return rows
+end
+
 function KB:ItemRows()
     local items = ns.Inventory.Read()
     self.itemPages = math.max(1, math.ceil(#items / 8))
@@ -1415,6 +1487,7 @@ end
 
 function KB:RefreshKeys()
     local upper = self.shift or self.caps
+    local unseenWhispers = self:HasUnseenWhispers()
     for r, row in ipairs(self.grid) do
         for c, b in ipairs(row) do
             local key = b.key
@@ -1435,6 +1508,9 @@ function KB:RefreshKeys()
             end
             b.text:SetText(label)
             local icon = fn and key.icon
+            if fn and key.action == "whispers" then
+                icon = unseenWhispers and "gamepad-radial-icon-chat" or "gamepad-radial-icon-chat-disabled"
+            end
             if icon then
                 if not b.keyIcon then
                     b.keyIcon = b:CreateTexture(nil, "OVERLAY")
@@ -1502,7 +1578,7 @@ function KB:RefreshHeader()
     frame.title:SetText(self.target and ns.DescribeTarget(self.target) or "")
     self:RefreshTabs()
     self:RefreshChannelColor()
-    local pageName = ""
+    local pageName = self.page == "whispers" and "Recent whispers" or ""
     if self.page == "quests" then
         pageName = ("Link a quest  %d/%d"):format(self.questPage or 1, self.questPages or 1)
     elseif self.page == "items" then
@@ -1894,6 +1970,24 @@ function ACTIONS.items(self)
     self.page, self.itemPage, self.sel = "items", 1, { 1, 1 }
     self:Build()
 end
+function ACTIONS.whispers(self)
+    if not self.target or not ns.IsChatBox(self.target) then return end
+    self.whisperList = {}
+    for i, name in ipairs(self:RecentWhisperers()) do self.whisperList[i] = name end
+    for _, entry in ipairs(ns.db and ns.db.recentWhisperers or {}) do entry.unseen = false end
+    self.unseenWhispers = false
+    self.page, self.sel = "whispers", { 1, 1 }
+    self:Build()
+end
+function ACTIONS.replywhisper(self, key)
+    if not key or not key.recipient then return end
+    if self:SetChannel({ type = "WHISPER", tell = key.recipient }) then self:SetPage("letters") end
+end
+function ACTIONS.invitewhisper(self, key)
+    if not key or not key.recipient then return end
+    local invite = C_PartyInfo and C_PartyInfo.InviteUnit or InviteUnit
+    if invite then invite(key.recipient) else ns.Print("Party invitations are unavailable.") end
+end
 function ACTIONS.itemprev(self)
     self.itemPage = ((self.itemPage or 1) - 2) % (self.itemPages or 1) + 1
     self.sel = { 1, 1 }
@@ -1907,7 +2001,6 @@ end
 function ACTIONS.itemlink(self, key)
     if not key or not key.link or not self.target or not ns.IsChatBox(self.target) then return end
     self:Insert(key.link .. " ")
-    self:SetPage("letters")
 end
 -- Cancel: an abandoned chat message is discarded, other fields keep their text.
 function ACTIONS.quests(self)
@@ -1931,13 +2024,12 @@ function ACTIONS.questlink(self, key)
     if not key or not box or box:IsForbidden() then return end
     local link = QuestLink(key.questID, key.title)
     self:Insert(link .. " ")
-    self:SetPage("letters")
     self:RefreshPreview()
 end
 
 function ACTIONS.close(self)
     -- Circle backs out of a picker before it closes the keyboard.
-    if self.page == "quests" or self.page == "items" or self.page == "settingsresults" then self:SetPage("letters") return end
+    if self.page == "whispers" or self.page == "quests" or self.page == "items" or self.page == "settingsresults" then self:SetPage("letters") return end
     local box = self.target
     if box and not box:IsForbidden() and ns.IsChatBox(box) then pcall(box.SetText, box, "") end
     ns.DismissKeyboard()
@@ -2264,7 +2356,7 @@ frame:SetScript("OnGamePadButtonDown", function(self, button)
     end
     local action = BUTTON_ACTIONS[button]
     ns.Debug("pad", button, "->", action or "passthrough")
-    if button == "PAD2" and KB.page ~= "quests" and KB.page ~= "items" then
+    if button == "PAD2" and KB.page ~= "quests" and KB.page ~= "items" and KB.page ~= "whispers" then
         local box = KB.target
         if box and not box:IsForbidden() and ns.IsChatBox(box) and not box.isComposer then
             -- Empty the message, then let Blizzard see this Circle press and close chat itself.

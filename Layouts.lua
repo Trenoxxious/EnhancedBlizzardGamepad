@@ -2,8 +2,8 @@ local ADDON, ns = ...
 
 local BS = { label = "Delete", w = 2.5, action = "backspace", pad = "PAD3" }
 local SH = { label = "Shift", w = 2.5, action = "shift", pad = "PADLTRIGGER" }
-local SY = { label = "?123",  w = 1.5, action = "symbols" }
-local AB = { label = "ABC",   w = 1.5, action = "letters" }
+local SY = { label = "?123",  w = 1.5, action = "symbols", pad = "PADLSTICK" }
+local AB = { label = "ABC",   w = 1.5, action = "letters", pad = "PADLSTICK" }
 local AC = { label = "Àé",    w = 1.5, action = "accents" }
 local EN = { label = "Enter", w = 2.5, action = "submit", pad = "PADRTRIGGER" }
 local SP = { label = "Space", w = 7, action = "space", pad = "PAD4" }
@@ -15,6 +15,8 @@ local QK = { label = "", icon = "gamepad-radial-icon-quests", iconFile = "Interf
     iconText = "Q", w = 1, action = "quests", chatOnly = true }
 local IK = { label = "", icon = "gamepad-radial-icon-bags", iconFile = "Interface\\Gamepad\\gamepad-radial-icon-bags",
     iconText = "Items", w = 1, action = "items", chatOnly = true }
+local WK = { label = "", icon = "gamepad-radial-icon-chat-disabled", iconText = "Whispers",
+    w = 1, action = "whispers", chatOnly = true }
 -- Reloads the UI (the same as typing /reload).
 local RL = { label = "", icon = "gamepad-radial-icon-editcrossbars-up", iconFile = "Interface\\Gamepad\\gamepad-radial-icon-editcrossbars-up",
     iconText = "Reload", w = 1, action = "reload" }
@@ -78,7 +80,7 @@ local function define(id, name, letterRows, opts)
         rows[#rows + 1] = r
     end
     rows[#rows] = row(SH, rows[#rows], EN) -- wrap last letter row with Shift and Enter
-    rows[#rows + 1] = row(SY, AC, QK, IK, RL, ",", SP4, ".")
+    rows[#rows + 1] = row(SY, AC, QK, IK, WK, RL, ",", SP4, ".")
     ns.Layouts[id] = { id = id, name = name, rows = rows, accents = opts.accents }
     for _, loc in ipairs(opts.locales or {}) do ns.LocaleLayout[loc] = id end
 end

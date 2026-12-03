@@ -13,6 +13,7 @@ local categories, categoryPage, categoryRows = {}, 1, {}
 local filterMode, firstResult = false, 7
 local firstCategory, categoryFocus
 local categoryFocusID
+local focusCategories, ReturnCategories
 local lastCategory, lastResult
 local expanded = {}
 local CategorySelect, ToggleFilters, EditLevel, SortBy
@@ -381,7 +382,7 @@ local function Select(index)
     else frame.previewQuantity:SetPoint("TOPLEFT", 798, item and item.icon and -170 or -112) end
     -- R3 is offered only for an item that can be shown on a character (turning is shown on the model).
     local legend = { { "PAD1", "Select" }, { "PADDPAD", "Navigate" } }
-    if dressable then legend[#legend + 1] = { "PADRSTICK", onModel and "Tooltip" or "On character" } end
+    if dressable then legend[#legend + 1] = { "PADLSTICK", onModel and "Tooltip" or "On character" } end
     local key = (dressable and "d" or "") .. (onModel and "m" or "")
     if frame.legendKey ~= key then frame.legendKey = key frame.legendBar:SetItems(legend) end
     frame.detailPane:SetAlpha(item and 1 or 0.25)
@@ -567,7 +568,7 @@ local function Create()
     -- Shortcut keys carry their controller glyph, as on the keyboard.
     Style.Glyph(frame.refresh, "PAD4")
     Style.Glyph(frame.back, "PAD2")
-    frame.categoryTitle = Label("GameFontNormal", 30, -104, 160, "Categories")
+    frame.categoryTitle = Label("GameFontNormal", 30, -104, 160, "")
     frame.categoryHint = Label("GameFontDisableSmall", 30, -126, 160, "Pick a category, then Search")
     frame.categoryButtons = {}
     for i = 1, 11 do
@@ -848,8 +849,10 @@ local function Create()
             releaseAction = b and not b.disabled and { key, function() Style.Press(b) b.action() end } or nil
         elseif key == "PAD3" then releaseAction = { key, SearchInput }
         elseif key == "PAD4" then releaseAction = { key, frame.refresh.action }
-        elseif key == "PADRSTICK" then
+        elseif key == "PADLSTICK" then
             if CanPreview() then releaseAction = { key, TogglePreview } end
+        elseif key == "PADRSTICK" then
+            releaseAction = { key, function() ReturnCategories() end }
         elseif key == "PAD2" then
             releaseAction = { key, function()
                 if filterMode then filterMode, page = false, 1 Refresh()
@@ -956,7 +959,9 @@ Refresh = function()
     local active = ns.AuctionFilters.ActiveCount and ns.AuctionFilters.ActiveCount() or 0
     frame.filter.text:SetText(filterMode and "Back" or (active > 0 and ("Filter (" .. active .. ")") or "Filter"))
     frame.categoryTitle:SetText(browsing and "Categories" or (details and "Item listings" or (filterMode and "Search filters" or tabs[tab])))
-    frame.categoryHint:SetShown(browsing)
+    frame.categoryTitle:Hide()
+    frame.categoryHint:SetShown(true)
+    frame.categoryHint:SetText(ns.Glyphs.Legend("PADRSTICK", "Categories"))
     frame.sidebarHelp:SetShown(not browsing)
     frame.browseReturn:SetShown(not browsing and tab ~= 1)
     frame.sidebarHelp:SetText(details and "You are viewing listings for one item.\n\nUse < Results to return to your search.\n\nPrices and quantities belong to each listing." or
@@ -1252,7 +1257,10 @@ Refresh = function()
     local justLoaded = wasBusy and not Data.busy
     wasBusy = Data.busy
     local onHeader = controls[focus] and controls[focus].group == "header"
-    if justLoaded and not filterMode and not onHeader and (tab == 1 or tab == 3) and lastResult >= firstResult then
+    if focusCategories and firstCategory and lastCategory >= firstCategory then
+        focus = firstCategory
+        if not Data.busy then focusCategories = nil end
+    elseif justLoaded and not filterMode and not onHeader and (tab == 1 or tab == 3) and lastResult >= firstResult then
         focus = firstResult
     end
     Select(focus)
@@ -1282,6 +1290,14 @@ SwitchTab = function(index)
     tab, page, focus = index, 1, index
     if tab == 3 then Data.Owned()
     elseif tab == 1 and Data.mode == "owned" then Data.Search(Data.query) end
+    Refresh()
+end
+ReturnCategories = function()
+    if Data.busy and Data.mode ~= "browse" then return end
+    focusCategories = true
+    filterMode, tab, categoryPage = false, 1, 1
+    categoryFocusID = nil
+    if Data.mode == "details" or Data.mode == "owned" then Data.Search(Data.query) end
     Refresh()
 end
 SearchInput = function()
@@ -1390,7 +1406,7 @@ function Auction.Open()
     frame:Show()
     SetNativeHidden(true)
     Capture(ns.IsGamepadActive() and not KeyboardOpen())
-    Refresh()
+    ReturnCategories()
 end
 function Auction.OnVisit()
     if ns.db and ns.db.auctionAuto ~= false and ns.IsGamepadActive() then

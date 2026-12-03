@@ -327,8 +327,8 @@ function H:Initialize()
     overlay:SetScale(H.baseScale)
     -- Protected frames cannot anchor to decorative textures. These two real
     -- buttons define the D-pad center and follow native layout changes.
-    overlay:SetPoint("TOPLEFT", group.ActionButton2, "CENTER", -H.partyDisplaySize / 2, CARD_SIZE / 2)
-    overlay:SetPoint("BOTTOMRIGHT", group.ActionButton4, "CENTER", H.partyDisplaySize / 2, -CARD_SIZE / 2)
+    overlay:SetPoint("TOPLEFT", group.ActionButton2, "CENTER", -H.partyDisplaySize / 2 + 6, CARD_SIZE / 2)
+    overlay:SetPoint("BOTTOMRIGHT", group.ActionButton4, "CENTER", H.partyDisplaySize / 2 + 6, -CARD_SIZE / 2)
     overlay:SetFrameLevel(top:GetFrameLevel() + 10)
     overlay:EnableMouse(false)
     overlay:Hide()
@@ -370,6 +370,7 @@ function H:Initialize()
     -- Publish only after every frame and reference is ready. A setup failure
     -- must never leave a usable toggle that hides the native D-pad on its own.
     self.controller, self.bar, self.group = controller, bar, group
+    self.topBar = top
     self.overlay, self.cards = overlay, cards
     self.targetButtons = targetButtons
     controller:Execute(updateLayout)
@@ -379,7 +380,26 @@ function H:Initialize()
     if hooksecurefunc and bar.UpdateActionBarFocusedState then
         hooksecurefunc(bar, "UpdateActionBarFocusedState", function() H:Refresh() end)
     end
+    if hooksecurefunc then
+        -- Observe the actual native focus change, including changes made by
+        -- PageUnit directly rather than through the main bar's update method.
+        hooksecurefunc(top, "SetFrameLevel", function() H:RefreshLayout() end)
+    end
     return true
+end
+
+function H:RefreshLayout()
+    if not self.controller or InCombatLockdown() then return end
+    local top = self.topBar
+    local focused = top:GetFrameLevel() > 4
+    local state = C_GamePad.GetDeviceMappedState and C_GamePad.GetDeviceMappedState()
+    if state and state.buttons then
+        for _, key in ipairs({ "left-trigger", "right-trigger", "left-shoulder", "right-shoulder" }) do
+            if state.buttons[self.controller:GetAttribute(key)] then focused = false break end
+        end
+    end
+    local scale = focused and 0.9 or 0.72
+    if self.controller:GetAttribute("display-scale") ~= scale then self.controller:Execute(updateLayout) end
 end
 
 -- Respect modifier emulation without changing any controller CVars. With no
@@ -607,6 +627,9 @@ events:SetScript("OnEvent", function(_, event)
 end)
 local elapsed = 0
 events:SetScript("OnUpdate", function(_, dt)
+    -- Catch mapped input changes on the next rendered frame, rather than
+    -- waiting for the heavier 0.1-second refresh. Combat remains restricted.
+    H:RefreshLayout()
     elapsed = elapsed + dt
     if elapsed < 0.1 then return end
     elapsed = 0
